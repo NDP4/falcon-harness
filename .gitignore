@@ -1,0 +1,27 @@
+# Secret & local environment
+.env
+.env.*
+!.env.example
+
+# Runtime state & personal data (NEVER commit)
+state/
+*.lock
+*.log
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Temporary harness backups/worktrees
+.falcon/
+tmp/
