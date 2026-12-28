@@ -1,0 +1,97 @@
+{
+  "id": "root",
+  "type": "row",
+  "title": "Falcon Harness",
+  "theme": "falcon",
+  "titlebar": "none",
+  "background": "#000000",
+  "terminal_padding": [8, 14],
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "block",
+      "size": { "px": 268 },
+      "min": 210,
+      "max": 420,
+      "content": { "mod": "falcon-sidebar" }
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        {
+          "id": "topbar",
+          "type": "block",
+          "size": { "px": 44 },
+          "window_drag": true,
+          "content": { "mod": "falcon-topbar" }
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "divider": {
+            "width": 1,
+            "color": "#1f211b",
+            "hover": "#d7ff00",
+            "active": "#d7ff00"
+          },
+          "children": [
+            {
+              "id": "main",
+              "type": "block",
+              "background": "#000000",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 1,
+                  "background": "#000000",
+                  "border": { "width": 1, "color": "#1f211b" },
+                  "focus": { "width": 1, "color": "#d7ff00" },
+                  "focus_lone": true,
+                  "lone": true
+                }
+              }
+            },
+            {
+              "id": "panel",
+              "type": "column",
+              "size": { "px": 392 },
+              "min": 300,
+              "max": 640,
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "active": "falcon-board",
+                  "children": [
+                    {
+                      "id": "falcon-board",
+                      "type": "block",
+                      "content": { "mod": "falcon-board" }
+                    },
+                    {
+                      "id": "falcon-worker",
+                      "type": "block",
+                      "content": { "mod": "falcon-worker" }
+                    },
+                    {
+                      "id": "files",
+                      "type": "block",
+                      "content": { "mod": "files", "props": { "bare": true } }
+                    },
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": { "mod": "changes", "props": { "bare": true } }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

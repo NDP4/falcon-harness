@@ -1,0 +1,18 @@
+{
+  "programs": {
+    "agy": {
+      "name": "Antigravity CLI",
+      "tile": "#1f201b",
+      "color": "#d7ff00",
+      "run": ["agy", "--mode", "auto"],
+      "match": ["agy", "antigravity"]
+    },
+    "opencode": {
+      "name": "OpenCode",
+      "tile": "#1b2024",
+      "color": "#38e8ff",
+      "run": ["opencode", "--auto"],
+      "match": ["opencode"]
+    }
+  }
+}
