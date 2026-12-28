@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -52,7 +53,7 @@ def _ensure_git_exclude(repo: Path) -> None:
 def _create_worktree(repo: Path, name: str, base_branch: str | None = None) -> tuple[Path, str, str]:
     git_check = fc.run_cmd(["git", "rev-parse", "--is-inside-work-tree"], cwd=repo)
     if git_check.returncode != 0:
-        return repo, "no-git", "no-git"
+        raise RuntimeError(f"Bukan repositori git, isolasi worktree tidak mungkin: {repo}")
 
     _ensure_git_exclude(repo)
     wt_root = repo / ".falcon" / "worktrees"
@@ -71,6 +72,9 @@ def _create_worktree(repo: Path, name: str, base_branch: str | None = None) -> t
             base_branch = head.stdout.strip() or "HEAD"
 
     if wt_path.exists():
+        top = fc.run_cmd(["git", "rev-parse", "--show-toplevel"], cwd=wt_path)
+        if top.returncode != 0 or Path(top.stdout.strip()).resolve() != wt_path.resolve():
+            raise RuntimeError(f"Folder sudah ada tetapi bukan git worktree: {wt_path}")
         cur = fc.run_cmd(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=wt_path)
         return wt_path, cur.stdout.strip() or branch, base_branch
 
@@ -81,7 +85,7 @@ def _create_worktree(repo: Path, name: str, base_branch: str | None = None) -> t
         add = fc.run_cmd(["git", "worktree", "add", "-b", branch, str(wt_path), base_branch], cwd=repo)
 
     if add.returncode != 0:
-        return repo, base_branch, base_branch
+        raise RuntimeError(f"git worktree add gagal: {add.stderr.strip()}")
     return wt_path, branch, base_branch
 
 
@@ -109,6 +113,21 @@ def _render_worker_prompt(item: str, engine: str, repo: Path, branch: str, workt
     )
 
 
+def _guard_env(branch: str) -> list[str]:
+    """Run the worker with git hooks that reject pushes outside its own branch."""
+    hooks = fc.FALCON_HOME / "guard" / "githooks"
+    if not (hooks / "pre-push").exists() or not os.access(hooks / "pre-push", os.X_OK):
+        print(json.dumps({"error": f"Git guard tidak ditemukan / tidak executable: {hooks}"}), file=sys.stderr)
+        sys.exit(1)
+    return [
+        "env",
+        f"FALCON_WORKER_BRANCH={branch}",
+        "GIT_CONFIG_COUNT=1",
+        "GIT_CONFIG_KEY_0=core.hooksPath",
+        f"GIT_CONFIG_VALUE_0={hooks}",
+    ]
+
+
 def _active_worker_count() -> int:
     data = tracker._load()
     return sum(1 for it in data["items"].values() if it.get("status") not in ("done", "dropped"))
@@ -131,7 +150,11 @@ def cmd_spawn(args: argparse.Namespace) -> None:
         print(json.dumps({"error": f"Engine tidak didukung: {engine} (gunakan agy atau opencode)"}), file=sys.stderr)
         sys.exit(1)
 
-    wt_path, branch, base_branch = _create_worktree(repo, name, args.base or None)
+    try:
+        wt_path, branch, base_branch = _create_worktree(repo, name, args.base or None)
+    except (RuntimeError, OSError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        sys.exit(1)
 
     # CRITICAL FIX: pre-trust repo + worktree in ~/.gemini/antigravity-cli/settings.json
     # so spawned `agy` workers NEVER stall on "Do you trust the contents of this project?"
@@ -148,9 +171,11 @@ def cmd_spawn(args: argparse.Namespace) -> None:
         model = fc.get_conf("FALCON_AGY_MODEL", "").strip()
         argv = [
             "agy", "--mode", "auto",
-            "--add-dir", str(fc.FALCON_HOME),
             "--add-dir", str(repo),
         ]
+        # Not FALCON_HOME itself: its root holds .env.
+        for sub_dir in (fc.STATE_DIR, fc.FALCON_HOME / "scripts", fc.TEMPLATES_DIR, fc.DOCS_DIR):
+            argv += ["--add-dir", str(sub_dir)]
         if model:
             argv += ["--model", model]
         argv += ["--prompt-interactive", prompt]
@@ -160,6 +185,8 @@ def cmd_spawn(args: argparse.Namespace) -> None:
         if model:
             argv += ["--model", model]
         argv += ["--prompt", prompt]
+
+    argv = _guard_env(branch) + argv
 
     hc_name = f"w-{name}"
     space_id = _find_falcon_space_id()
@@ -408,9 +435,13 @@ def cmd_unblock(args: argparse.Namespace) -> None:
         fc.safe_print_json({"ok": res.returncode == 0, "unblocked": True, "worker": slug, "target": target})
         return
     if "Run this command?" in screen.stdout:
-        res = fc.hc_cmd(["keys", target, "enter"], timeout=8)
-        _log_hook(slug, "allow", "Izinkan eksekusi perintah worker")
-        fc.safe_print_json({"ok": res.returncode == 0, "unblocked": True, "worker": slug, "target": target})
+        # Never approve a command unseen: open the worker tab so Bos reads it and answers there.
+        tab_id = ((it or {}).get("worker") or {}).get("herdr_tab")
+        if tab_id:
+            fc.herdr_cmd(["do", "tab.select", json.dumps({"id": tab_id})])
+        else:
+            fc.herdr_cmd(["do", "agent.focus", json.dumps({"terminal": target})])
+        fc.safe_print_json({"ok": True, "unblocked": False, "needs_review": True, "worker": slug, "target": target})
         return
     fc.safe_print_json({"ok": True, "unblocked": False, "reason": "tidak sedang di dialog izin", "worker": slug, "target": target})
 

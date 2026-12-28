@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Falcon worker git guard. Active only inside worker processes (core.hooksPath is set via env).
+# pre-push: allow only the worker's own branch. Every hook is then forwarded to the repo's own hook.
+set -euo pipefail
+name="$(basename "$0")"
+input=""
+
+if [ "$name" = "pre-push" ]; then
+  input="$(cat)"
+  allowed="refs/heads/${FALCON_WORKER_BRANCH:?FALCON_WORKER_BRANCH tidak diset}"
+  while read -r _local_ref _local_sha remote_ref _remote_sha; do
+    [ -z "${remote_ref:-}" ] && continue
+    if [ "$remote_ref" != "$allowed" ]; then
+      echo "falcon-guard: push ke '$remote_ref' ditolak; worker hanya boleh push ke '$allowed'." >&2
+      exit 1
+    fi
+  done <<<"$input"
+fi
+
+# Drop the override so git reports this repository's real hooks folder.
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+orig="$(git rev-parse --git-path hooks)/$name"
+if [ -x "$orig" ]; then
+  if [ "$name" = "pre-push" ]; then
+    printf '%s\n' "$input" | "$orig" "$@"
+  else
+    exec "$orig" "$@"
+  fi
+fi

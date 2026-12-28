@@ -81,8 +81,13 @@ export default class FalconKanban extends View {
 
   async unblockWorker(w, cx) {
     try {
-      await exec("python3", ["-I", `${home()}/falcon/scripts/worker.py`, "unblock", w.name]);
-      notify({ title: `Workspace w-${w.name} diizinkan`, level: "success", timeout: 2200 });
+      const res = await exec("python3", ["-I", `${home()}/falcon/scripts/worker.py`, "unblock", w.name]);
+      const out = res.code === 0 ? JSON.parse(res.stdout) : {};
+      if (out.unblocked) {
+        notify({ title: `Workspace w-${w.name} diizinkan`, level: "success", timeout: 2200 });
+      } else if (out.needs_review) {
+        notify({ title: `w-${w.name}: baca perintahnya`, body: "Jawab dialog izin di tab worker", level: "info", timeout: 4000 });
+      }
     } catch {}
     await this.reload(cx);
   }
