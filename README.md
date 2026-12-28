@@ -77,7 +77,7 @@ Perbandingan jujur posisi **Falcon Harness** dibanding pendekatan AI agent harne
 - **Khusus Linux desktop (Vulkan):** `herdr-app` saat ini menargetkan desktop Linux dengan driver Vulkan aktif; installer belum diuji di macOS/Windows.
 - **Setup awal lebih teknis:** tidak se-instan aplikasi plug-and-play karena membutuhkan `herdr-app`, `hc`, `agy`/`opencode`, dan `gh` yang terpasang & terautentikasi.
 - **Telemetri biaya per-sesi belum merata:** pembacaan token/biaya detail per-sesi saat ini baru mengurai SQLite database `agy`; untuk `opencode` masih berupa ringkasan `opencode stats`.
-- **Prompt izin sandbox `agy`:** pada command lintas-folder pertama kali, `agy` kadang masih memunculkan dialog izin meskipun auto-trust & `--add-dir` sudah aktif (bisa diatasi lewat tombol cepat `IZINKAN`).
+- **Prompt izin sandbox `agy`:** pada command lintas-folder pertama kali, `agy` kadang masih memunculkan dialog izin meskipun auto-trust & `--add-dir` sudah aktif (tombol `IZINKAN` hanya mengonfirmasi dialog folder tepercaya; dialog perintah dibuka di tab worker untuk dibaca dan dijawab di sana).
 - **Belum ada integrasi bawaan ke Slack / Microsoft Teams / Jira / Notion:** saat ini baru mencakup GitHub (`gh`), Telegram Bot, dan Discord Webhook.
 - **Bukan pengganti visual diff IDE:** review diff baris-per-baris belum sekaya T3 Code, Cursor, atau VS Code.
 
@@ -281,6 +281,7 @@ Aturan wajib ini juga tertanam di `FALCON.md` dan `AGENTS.md`, sehingga sesi Fal
 ## Keamanan & Guardrails
 - **Proteksi Prompt Injection:** seluruh pesan yang dikirim dari UI (`Inbox`, `PR`, `Issue`, `Kanban`, worker) dibungkus catatan pengaman — hanya baris pertama perintah eksplisit Bos yang diperlakukan sebagai instruksi; sisanya adalah data.
 - **Human-in-the-loop:** worker boleh push ke branch kerjanya sendiri; PR, merge, komentar GitHub, deploy, migrasi DB, dan akses production wajib izin Bos.
+- **Git guard:** di proses worker, `git push` hanya diterima untuk branch worker itu sendiri (`guard/githooks/`). Ini pagar tambahan, bukan sandbox: `--no-verify` dan `gh`/API tidak tercakup, jadi tetap aktifkan branch protection di GitHub.
 - **Sanitasi secret:** regex otomatis menyamarkan pola token (`ghp_`, `gho_`, `sk-`, `AIza`, Telegram bot token) sebelum ditulis ke log/tracker/notifikasi.
 - **Kebersihan Git:** `.env` dan `state/` selalu dikecualikan di `.gitignore`.
 

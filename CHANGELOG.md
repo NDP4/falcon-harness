@@ -3,6 +3,16 @@
 All notable changes to **Falcon Harness** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Fixed
+- `sync.sh restore` copies `hc` templates from the repo instead of onto themselves.
+- Worker spawn fails instead of silently running in the main checkout.
+- An unreadable `agy` `settings.json` is no longer overwritten.
+### Security
+- `IZINKAN` no longer confirms command prompts unseen.
+- `agy` workers no longer get `--add-dir` on the folder holding `.env`.
+- Git guard: workers can push only to their own branch.
+
 ## [1.1.0] - 2026-12-28
 ### Added
 - **MIT License** (`LICENSE`, Copyright 2026 NDP4) and License section in `README.md`.
