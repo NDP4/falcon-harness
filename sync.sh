@@ -95,7 +95,7 @@ restore() {
 
   for tpl in falcon-worker-agy.md falcon-worker-opencode.md; do
     if [ -f "$FALCON_HOME/herdr/core/templates/$tpl" ]; then
-      cp -f "$HERDR_CORE_DIR/templates/$tpl" "$HERDR_CORE_DIR/templates/$tpl"
+      cp -f "$FALCON_HOME/herdr/core/templates/$tpl" "$HERDR_CORE_DIR/templates/$tpl"
     fi
   done
 

@@ -8,6 +8,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import urllib.parse
 from collections import defaultdict
@@ -384,8 +385,11 @@ def ensure_agy_trusted(paths: list[Path | str]) -> list[str]:
         if AGY_SETTINGS_FILE.exists():
             try:
                 cfg = json.loads(AGY_SETTINGS_FILE.read_text(encoding="utf-8"))
-            except Exception:
-                cfg = {}
+                if not isinstance(cfg, dict):
+                    raise ValueError("isi bukan objek JSON")
+            except (OSError, ValueError) as exc:
+                print(f"falcon: {AGY_SETTINGS_FILE} tidak bisa dibaca, tidak diubah: {exc}", file=sys.stderr)
+                return added
         trusted = list(cfg.get("trustedWorkspaces") or [])
         changed = False
         for p in paths:
