@@ -1,8 +1,8 @@
-# Falcon — AI Agent Harness (AMOLED Edition)
+# Falcon Harness — Terminal-First AI Agent Orchestrator
 
-**Falcon** adalah AI agent harness berbasis **terminal-first** di atas **[Herdr](https://herdr.dev)** (`herdr-app` + `herdr-core` / `hc`), dirancang untuk menjalankan **1 koordinator utama (`falcon`)** dan **hingga 20 worker paralel** secara terisolasi menggunakan **Antigravity CLI (`agy`)** dan **OpenCode (`opencode`)**.
+**Falcon Harness** (*Pitch-Black Multi-Worker Cockpit on Herdr*) adalah AI agent harness berbasis **terminal-first** di atas **[Herdr](https://herdr.dev)** (`herdr-app` + `herdr-core` / `hc`), dirancang untuk menjalankan **1 koordinator utama (`falcon`)** dan **hingga 20 worker paralel** secara terisolasi menggunakan **Antigravity CLI (`agy`)** dan **OpenCode (`opencode`)**.
 
-Seluruh antarmuka menggunakan tema **True AMOLED Black (`#000000`)** dengan aksen neon fungsional (`#d7ff00` acid-lime, `#38e8ff` cyan, `#a78bfa` violet, `#4ade80` emerald, `#facc15` amber, `#f472b6` pink) — terinspirasi dari pola *coordinator + multi-worker* di terminal.
+Seluruh antarmuka menggunakan tema **Pitch-Black (`#000000`)** dengan aksen neon fungsional (`#d7ff00` acid-lime, `#38e8ff` cyan, `#a78bfa` violet, `#4ade80` emerald, `#facc15` amber, `#f472b6` pink) — terinspirasi dari pola *coordinator + multi-worker* di terminal.
 
 > **Repositori ini dirancang untuk:**
 > 1. **Backup & sinkronisasi berkelanjutan** seluruh konfigurasi Falcon dan Herdr.
@@ -13,6 +13,7 @@ Seluruh antarmuka menggunakan tema **True AMOLED Black (`#000000`)** dengan akse
 
 ## Daftar Isi
 - [Arsitektur & Alur Kerja](#arsitektur--alur-kerja)
+- [Keunggulan & Kekurangan vs. AI Agent Harness Lain](#keunggulan--kekurangan-vs-ai-agent-harness-lain)
 - [Fitur Lengkap](#fitur-lengkap)
 - [Struktur Repositori](#struktur-repositori)
 - [Prasyarat](#prasyarat)
@@ -22,46 +23,63 @@ Seluruh antarmuka menggunakan tema **True AMOLED Black (`#000000`)** dengan akse
 - [Backup, Update Otomatis, & Recovery](#backup-update-otomatis--recovery)
 - [Keamanan & Guardrails](#keamanan--guardrails)
 - [Troubleshooting](#troubleshooting)
+- [Lisensi](#lisensi)
 
 ---
 
 ## Arsitektur & Alur Kerja
 
-```text
-[Kamu / GitHub PR & Issue / Quick Capture]
-                   │
-                   ▼
-   [Herdr Custom UI — 10 Native GPUI Mods]
-   (Sidebar · Topbar · Board · Worker · Inbox · PR · Issue · Kanban · Ringkasan · Spawn)
-                   │
-                   ▼  (python3 -I scripts/*.py + prompt-injection guard)
-    [Falcon — 1 Sesi Koordinator Utama (agy)]
-      (`~/falcon`, `FALCON.md`, `AGENTS.md`)
-         │         │         │
-     `hc send` (max 20)  `hc send`
-         │         │         │
-         ▼         ▼         ▼
-    [Worker 1] [Worker 2] [Worker N]   ← Sesi `agy` atau `opencode` terpisah
-    (worktree) (worktree) (worktree)     di `<repo>/.falcon/worktrees/<nama>`
-         │         │         │
-         └─────────┴─────────┴──► `tracker.py progress` + `worker.py report --decision --option`
-                                           │
-                                           ▼
-                       [Auto-tampil di Inbox / Board / Kanban (tombol 1-klik)]
-                       [+ Notifikasi opsional ke Telegram & Discord]
-```
+### Arsitektur Sistem
+![Falcon Harness System Architecture](docs/images/architecture.png)
 
-### Contoh Alur End-to-End
-1. **Tangkap tugas** dari tab **`Inbox`** (`+ BARU`), **`PR`**, **`Issue`**, **`+ Worker`**, atau langsung chat ke **`falcon`**.
-2. **Enrichment otomatis**: `falcon` membaca konteks repo/PR/issue lalu mengisi item `Inbox` dengan ringkasan konteks, link, dan **pilihan klik langsung (`a`, `b`, `c`)**.
-3. **Delegasi terisolasi**: saat diminta mengerjakan repo tertentu, `falcon` menjalankan `worker.py spawn` untuk:
-   - membuat **git worktree terpisah** di `<repo>/.falcon/worktrees/<nama>` (branch `feature/<nama>`),
-   - menambahkan `.falcon/` ke `.git/info/exclude` (tidak mengotori `.gitignore` repo target),
-   - mendaftarkan folder ke `trustedWorkspaces` `agy` & meneruskan `--add-dir` agar tidak nyangkut di dialog izin,
-   - membuka tab baru di Herdr dengan prompt 7 poin terstandar (`templates/worker_prompt.md`).
-4. **Progres real-time**: setiap ganti langkah, worker memanggil `tracker.py progress` (`build` / `BIKIN` → `ship` / `RILIS`).
-5. **Keputusan 1-klik**: saat worker atau Falcon butuh persetujuan (misal izin push/merge PR), mereka mengirim `--decision` + `--option "a: (Rekomendasi) ..."` `--option "b: ..."` sehingga tombol pilihan muncul langsung di **`Inbox`**, **`BOARD` (`01 / PERLU DIJAWAB`)**, **`KANBAN` (`03 / PERLU DIJAWAB`)**, dan modal **`SESI WORKER`**.
-6. **Review & Ship**: push ke branch kerja sendiri diperbolehkan; **PR, merge, komentar GitHub, deploy, migrasi DB** selalu menunggu izin eksplisit Bos.
+*(Versi vektor: [`docs/images/architecture.svg`](docs/images/architecture.svg))*
+
+### Alur Kerja End-to-End (`BIKIN → RILIS`)
+![Falcon Harness End-to-End Workflow](docs/images/workflow.png)
+
+*(Versi vektor: [`docs/images/workflow.svg`](docs/images/workflow.svg))*
+
+### Ringkasan 6 Tahap Eksekusi
+1. **Capture** — tangkap tugas dari tab **`Inbox`** (`+ BARU`), **`PR`**, **`Issue`**, **`+ Worker`**, atau langsung chat ke **`falcon`**.
+2. **Enrich & Options** — `falcon` membaca konteks repo/PR/issue lalu mengisi item `Inbox` dengan ringkasan konteks, link GitHub, dan **pilihan klik langsung (`a`, `b`, `c`)**.
+3. **Delegate** — `worker.py spawn` membuat **git worktree terpisah** di `<repo>/.falcon/worktrees/<nama>` (branch `feature/<nama>`), menambahkan `.falcon/` ke `.git/info/exclude`, mendaftarkan folder ke `trustedWorkspaces` `agy` + `--add-dir`, lalu membuka tab Herdr baru dengan prompt 7 poin (`templates/worker_prompt.md`).
+4. **Execute (`BIKIN`)** — worker menjalankan tugas sesuai aturan repo dan mencatat progres real-time lewat `tracker.py progress`.
+5. **Decide (1-Click)** — saat butuh keputusan (misal izin push/merge PR), worker atau Falcon mengirim `--decision` + `--option` sehingga tombol pilihan muncul langsung di **`Inbox`**, **`BOARD` (`01 / PERLU DIJAWAB`)**, **`KANBAN` (`03 / PERLU DIJAWAB`)**, dan modal **`SESI WORKER`**.
+6. **Ship & Track (`RILIS`)** — push ke branch kerja sendiri diperbolehkan; **PR, merge, komentar GitHub, deploy, migrasi DB** selalu menunggu izin eksplisit Bos, lalu biaya & riwayat tercatat di **`Ringkasan`** + notifikasi opsional ke Telegram/Discord.
+
+---
+
+## Keunggulan & Kekurangan vs. AI Agent Harness Lain
+
+Perbandingan jujur posisi **Falcon Harness** dibanding pendekatan AI agent harness populer lainnya:
+
+| Aspek | Falcon Harness (Herdr + `agy`/`opencode`) | CLI Agent Langsung (`agy` / Claude Code + subagent) | T3 Code / GUI Coding Client | IDE + AI Extension (VS Code / Cursor) | Web / "Virtual Office" Harness |
+|---|---|---|---|---|---|
+| **Arsitektur Sesi** | 1 koordinator + **hingga 20 sesi CLI penuh** persisten di `hc` | 1 sesi utama; subagent biasanya sekali pakai | Multi-session GUI wrapper | Terikat window editor per repo | Aplikasi web/server terpusat |
+| **Isolasi Kerja** | **Git worktree terpisah** per worker (`.falcon/worktrees/`) | Manual (rawan bentrok file) | Bervariasi per client | Manual / 1 workspace aktif | Umumnya sandbox container / branch |
+| **Multi-Engine** | Campur **`agy`** & **`opencode`** per tugas | 1 engine | Terbatas provider bawaan | Terbatas ekstensi | Biasanya 1–2 provider |
+| **Keputusan Cepat** | **Tombol 1-klik** di `Inbox`, `BOARD`, `KANBAN`, `SESI WORKER` | Ketik ulang jawaban di terminal | Prompt chat biasa | Accept/reject inline diff | Form web/chat |
+| **Ringan & Native** | **Sangat ringan** (native GPUI, zero Electron/webview) | Paling ringan (CLI murni) | Sedang (GUI desktop/Electron) | Berat (IDE penuh) | Sedang–berat (browser + server) |
+| **Visual Diff & PR Review** | Terbatas (stat diff + komentar via `gh`) | Sangat terbatas (teks terminal) | **Sangat kaya** (side-by-side GUI) | **Sangat kaya** | Bervariasi |
+| **Integrasi Kantor (Slack/Jira/Notion)** | Belum bawaan (baru GitHub, Telegram, Discord) | Manual / MCP tambahan | Manual / terbatas | Ekstensi marketplace | Sering sudah tersedia |
+| **Backup & Portabilitas** | **1 repo (`install.sh` + `sync.sh`)**, zero pip deps | Config sederhana | Terikat app/account | Sinkronisasi IDE | Butuh hosting/docker |
+
+### Keunggulan Utama Falcon Harness
+- **Terminal-first & sangat ringan:** berjalan native di atas Herdr GPUI tanpa overhead Electron/browser.
+- **Satu pintu koordinator (`falcon`):** minim *context switching* — semua delegasi, eskalasi, dan review kembali ke satu sesi utama.
+- **Worker sungguhan yang persisten:** setiap worker adalah sesi CLI penuh di **git worktree terpisah** (bukan subagent sementara) dan tetap hidup walau jendela ditutup.
+- **Fleksibel multi-engine:** bisa menugaskan `agy` dan `opencode` secara bersamaan sesuai kebutuhan tiap task.
+- **Alur keputusan terstruktur:** opsi `a`/`b`/`c` tampil sebagai tombol 1-klik langsung di `Inbox`, `BOARD`, `KANBAN`, dan modal `SESI WORKER`.
+- **Guardrails & transparansi biaya:** prompt-injection guard, secret masking, human-in-the-loop untuk aksi berisiko (`PR`/`merge`/`deploy`), serta telemetri biaya & kuota live (`agy usage`).
+- **100% bisa di-custom & di-recover:** seluruh tema, layout, 10 mod, dan script backend tersimpan rapi di satu repositori Git dengan `install.sh` dan `sync.sh`.
+
+### Kekurangan & Batasan Saat Ini
+- **Khusus Linux desktop (Vulkan):** `herdr-app` saat ini menargetkan desktop Linux dengan driver Vulkan aktif; installer belum diuji di macOS/Windows.
+- **Setup awal lebih teknis:** tidak se-instan aplikasi plug-and-play karena membutuhkan `herdr-app`, `hc`, `agy`/`opencode`, dan `gh` yang terpasang & terautentikasi.
+- **Telemetri biaya per-sesi belum merata:** pembacaan token/biaya detail per-sesi saat ini baru mengurai SQLite database `agy`; untuk `opencode` masih berupa ringkasan `opencode stats`.
+- **Prompt izin sandbox `agy`:** pada command lintas-folder pertama kali, `agy` kadang masih memunculkan dialog izin meskipun auto-trust & `--add-dir` sudah aktif (bisa diatasi lewat tombol cepat `IZINKAN`).
+- **Belum ada integrasi bawaan ke Slack / Microsoft Teams / Jira / Notion:** saat ini baru mencakup GitHub (`gh`), Telegram Bot, dan Discord Webhook.
+- **Bukan pengganti visual diff IDE:** review diff baris-per-baris belum sekaya T3 Code, Cursor, atau VS Code.
 
 ---
 
@@ -100,6 +118,7 @@ Seluruh antarmuka menggunakan tema **True AMOLED Black (`#000000`)** dengan akse
 ~/falcon/
 ├── README.md
 ├── CHANGELOG.md
+├── LICENSE                   # Lisensi MIT
 ├── .gitignore
 ├── .env.example
 ├── install.sh                # Installer otomatis (fresh machine / pengguna baru)
@@ -108,7 +127,12 @@ Seluruh antarmuka menggunakan tema **True AMOLED Black (`#000000`)** dengan akse
 ├── FALCON.md                 # Persona & aturan wajib koordinator Falcon
 ├── AGENTS.md                 # Aturan workspace (termasuk wajib sync repo!)
 ├── docs/
-│   └── projects.md           # Registry proyek & aturan dokumen/slide
+│   ├── projects.md           # Registry proyek & aturan dokumen/slide
+│   └── images/               # Diagram arsitektur & alur kerja (SVG & PNG)
+│       ├── architecture.png
+│       ├── architecture.svg
+│       ├── workflow.png
+│       └── workflow.svg
 ├── templates/
 │   └── worker_prompt.md      # Template prompt 7 poin untuk setiap worker
 ├── scripts/                  # Backend Python (python3 -I, zero pip deps)
@@ -268,3 +292,9 @@ Aturan wajib ini juga tertanam di `FALCON.md` dan `AGENTS.md`, sehingga sesi Fal
 - **Escape hatch layout Herdr:** tekan `Ctrl+Alt+Shift+Escape` untuk kembali ke layout default `main`.
 - **Pesan dari UI tidak langsung masuk ke Falcon:** cek apakah masih ada draft teks yang belum di-enter di kotak input terminal `falcon` (`hc send` menunggu draft selesai agar tidak menimpa ketikanmu).
 - **Tab `PR` / `Issue` kosong:** jalankan `gh auth status`, lalu `python3 -I ~/falcon/scripts/github_sync.py --no-notify`.
+
+---
+
+## Lisensi
+
+Proyek ini dilisensikan di bawah **[MIT License](LICENSE)** — Copyright (c) 2026 NDP4. Bebas digunakan, dimodifikasi, dan didistribusikan sesuai ketentuan lisensi MIT.

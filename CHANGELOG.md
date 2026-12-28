@@ -1,11 +1,20 @@
 # Changelog
 
-All notable changes to **Falcon AI Agent Harness** are documented in this file.
+All notable changes to **Falcon Harness** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+## [1.1.0] - 2026-12-28
+### Added
+- **MIT License** (`LICENSE`, Copyright 2026 NDP4) and License section in `README.md`.
+- **Visual Architecture & Workflow Diagrams** in SVG and rendered PNG (`docs/images/architecture.{svg,png}`, `docs/images/workflow.{svg,png}`), embedded directly in `README.md` replacing ASCII art.
+- **Pros & Cons Comparison** in `README.md` benchmarking Falcon Harness honestly against direct CLI agents, T3 Code / GUI clients, IDE extensions, and web/"virtual office" harnesses.
+
+### Changed
+- Rebranded documentation, local Herdr notes (`herdr/app/AGENTS.local.md`), and repository description to **Falcon Harness — Terminal-First AI Agent Orchestrator** (*Pitch-Black Multi-Worker Cockpit on Herdr*), removing previous edition naming.
 
 ## [1.0.0] - 2026-12-28
 ### Added
-- Full **AMOLED black (`#000000`)** theme (`herdr/app/themes/falcon.json`) and 3-column layout (`herdr/app/layouts/falcon.json`).
+- Full **pitch-black (`#000000`)** theme (`herdr/app/themes/falcon.json`) and 3-column layout (`herdr/app/layouts/falcon.json`).
 - **10 native GPUI Herdr mods**: `falcon-sidebar`, `falcon-topbar`, `falcon-board`, `falcon-worker`, `falcon-inbox`, `falcon-pr`, `falcon-issue`, `falcon-kanban`, `falcon-stats`, and `falcon-spawn`.
 - **Python backend (`scripts/`, pure stdlib)** with atomic JSON + file locking, secret sanitization, and prompt-injection guards: `falcon_core.py`, `inbox.py`, `tracker.py`, `worker.py`, `github_sync.py`, `quota.py`, `notify.py`, `hook_permission.py`, and `dashboard_data.py`.
 - **Dual-engine support**: Antigravity CLI (`agy`) coordinator & workers plus OpenCode (`opencode`) worker support inside isolated git worktrees (`.falcon/worktrees/<name>`).
