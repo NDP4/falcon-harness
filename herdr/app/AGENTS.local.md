@@ -1,10 +1,10 @@
 # Falcon Harness Setup (Local Notes)
 
-This machine runs **Falcon** (a custom AMOLED terminal-first AI agent harness built on **Herdr** + **Antigravity CLI (`agy`)** + **OpenCode**).
+This machine runs **Falcon Harness** (a custom pitch-black terminal-first AI agent orchestrator built on **Herdr** + **Antigravity CLI (`agy`)** + **OpenCode**).
 
 - **Workspace & Coordinator Home:** `~/falcon` (Git repo: private backup repository)
 - **Coordinator Persona:** `~/falcon/FALCON.md` (default name: `falcon`, default engine: `agy --mode auto`)
-- **Theme:** `themes/falcon.json` (true AMOLED `#000000` + acid-lime `#d7ff00`)
+- **Theme:** `themes/falcon.json` (pitch-black `#000000` + acid-lime `#d7ff00`)
 - **Layout:** `layouts/falcon.json`
 - **Custom Mods (10):**
   - `falcon-sidebar` — explorer, `IZIN · PUTUSAN`, `falcon` pinned coordinator + live worker list (no close buttons)
