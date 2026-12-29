@@ -77,7 +77,7 @@ Perbandingan jujur posisi **Falcon Harness** dibanding pendekatan AI agent harne
 - **Khusus Linux desktop (Vulkan):** `herdr-app` saat ini menargetkan desktop Linux dengan driver Vulkan aktif; installer belum diuji di macOS/Windows.
 - **Setup awal lebih teknis:** tidak se-instan aplikasi plug-and-play karena membutuhkan `herdr-app`, `hc`, `agy`/`opencode`, dan `gh` yang terpasang & terautentikasi.
 - **Telemetri biaya per-sesi belum merata:** pembacaan token/biaya detail per-sesi saat ini baru mengurai SQLite database `agy`; untuk `opencode` masih berupa ringkasan `opencode stats`.
-- **Prompt izin sandbox `agy`:** pada command lintas-folder pertama kali, `agy` kadang masih memunculkan dialog izin meskipun auto-trust & `--add-dir` sudah aktif (tombol `IZINKAN` hanya mengonfirmasi dialog folder tepercaya; dialog perintah dibuka di tab worker untuk dibaca dan dijawab di sana).
+- **Prompt izin sandbox `agy`:** pada command lintas-folder atau perintah berisiko (misal `clasp push`), `agy` menampilkan dialog `Run this command?` dengan opsi `1–4`. Falcon mem-parse `Reason`, perintah, dan seluruh opsi `1–4` ke panel `BOARD`, `WORKER`, dan modal `SESI WORKER` (dilindungi fingerprint + verifikasi posisi kursor sebelum `Enter` dikirim). Tombol di sidebar hanya `TINJAU` agar tidak pernah menyetujui perintah tanpa membacanya.
 - **Belum ada integrasi bawaan ke Slack / Microsoft Teams / Jira / Notion:** saat ini baru mencakup GitHub (`gh`), Telegram Bot, dan Discord Webhook.
 - **Bukan pengganti visual diff IDE:** review diff baris-per-baris belum sekaya T3 Code, Cursor, atau VS Code.
 

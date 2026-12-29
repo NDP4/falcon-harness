@@ -5,6 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 ### Added
+- Inline command-permission review cards (`Reason`, command, and explicit options `1–4`) in `BOARD`, `WORKER`, and `SESI WORKER` backed by `parse_permission_prompt()` and fingerprint/cursor-verified `worker.py unblock --choice N --expect FP`.
 - `scripts/ensure_coordinator.py` idempotent coordinator launcher (detects live coding agents vs. exited shells, protected by file lock + cooldown) and `falcon-harness.desktop` launcher in `install.sh`.
 - Explicit `--allow-non-git` flag on `worker.py spawn` so non-Git projects (e.g., Google Apps Script / `.clasp.json`, docs) can still be delegated to dedicated worker tabs without weakening Git worktree isolation.
 ### Fixed
