@@ -109,6 +109,7 @@ Perbandingan jujur posisi **Falcon Harness** dibanding pendekatan AI agent harne
 - `notify.py` — pengirim Telegram Bot & Discord Webhook (aman no-op jika `.env` kosong).
 - `hook_permission.py` — pencatat statistik izin manual/eksternal.
 - `dashboard_data.py` — agregator JSON tunggal untuk semua mod Herdr.
+- `ensure_coordinator.py` — bootstrap idempoten koordinator `falcon` (otomatis dipanggil oleh `start.sh` dan `falcon-sidebar` saat Herdr dibuka).
 
 ---
 
@@ -222,7 +223,7 @@ Edit `~/falcon/.env` (file ini aman karena masuk `.gitignore`):
 
 ## Pemakaian Harian
 
-- **Jalankan harness:** `~/falcon/start.sh`
+- **Jalankan harness:** `~/falcon/start.sh` (atau launcher desktop **Falcon Harness**). Jika kamu membuka `herdr-app` langsung dengan layout `falcon`, `falcon-sidebar` juga otomatis menyalakan koordinator `falcon` bila belum berjalan.
 - **Tambah tugas/ide:** klik **`Inbox` → `+ BARU`** (tulis `besok 9`, `2j`, `nanti sore`, `jumat` untuk snooze otomatis).
 - **Kerjakan PR / Issue:** buka tab **`PR`** atau **`Issue`**, pilih item, tulis perintah di kotak bawah, tekan `Enter`.
 - **Spawn worker manual:** klik **`+ Worker`**, pilih repo, pilih **`agy`** atau **`opencode`**, tekan `Enter`.

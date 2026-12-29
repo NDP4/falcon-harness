@@ -4,7 +4,13 @@ All notable changes to **Falcon Harness** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- `scripts/ensure_coordinator.py` idempotent coordinator launcher (detects live coding agents vs. exited shells, protected by file lock + cooldown) and `falcon-harness.desktop` launcher in `install.sh`.
+- Explicit `--allow-non-git` flag on `worker.py spawn` so non-Git projects (e.g., Google Apps Script / `.clasp.json`, docs) can still be delegated to dedicated worker tabs without weakening Git worktree isolation.
 ### Fixed
+- Opening `herdr-app` directly on the `falcon` layout now auto-starts and readies the `falcon` coordinator agent via `falcon-sidebar`.
+- `start.sh` now uses `ensure_coordinator.py --focus` instead of string-grepping `falcon / falcon`, so exited `bash` tabs are no longer mistaken for a live coordinator.
+- Strengthened mandatory automatic worker-delegation and 1-click Inbox rules directly in `AGENTS.md` and `FALCON.md`.
 - `sync.sh restore` copies `hc` templates from the repo instead of onto themselves.
 - Worker spawn fails instead of silently running in the main checkout.
 - An unreadable `agy` `settings.json` is no longer overwritten.
