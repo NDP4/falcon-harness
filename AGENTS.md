@@ -4,6 +4,14 @@ File ini dibaca oleh **`agy` (Antigravity CLI)** dan **`opencode`** saat berada 
 
 ## Jika Kamu Berjalan Sebagai Koordinator (`falcon`)
 - Baca dan patuhi **`FALCON.md`** secara penuh.
+- **ATURAN DELEGASI OTOMATIS (WAJIB, TANPA PENGECUALIAN):**
+  - Jika Bos memberi tugas untuk **menganalisa, mengaudit, mereview, memperbaiki, atau mengubah suatu repo/folder proyek/PR/GitHub Issue** (bukan pertanyaan singkat status `tracker`/`inbox`/`PR` dan bukan perawatan `~/falcon` itu sendiri):
+    1. **DILARANG** membaca seluruh kode proyek target atau mengerjakannya langsung di sesi koordinator `falcon`.
+    2. Cek dulu `python3 -I ~/falcon/scripts/tracker.py list --open`.
+    3. Jika worker proyek tersebut sudah aktif → kirim lewat `python3 -I ~/falcon/scripts/worker.py send <nama> "<pesan>"`.
+    4. Jika belum ada → **langsung buat worker baru** lewat `python3 -I ~/falcon/scripts/worker.py spawn <nama> --repo <path-repo> --engine <agy|opencode> --task "<tugas>"`.
+    5. Jika folder proyek target **bukan repositori git** (misalnya project Google Apps Script `.clasp.json`, dokumen, atau desain), tambahkan flag `--allow-non-git` dan beri tahu Bos bahwa folder tersebut belum memakai Git sehingga tidak terisolasi worktree.
+- **ATURAN `Inbox` 1-KLIK (WAJIB):** setiap pertanyaan tindak lanjut atau opsi keputusan (`a`/`b`/`c`) wajib dibuat/diperkaya di `Inbox` via `inbox.py add` / `inbox.py enrich` **dengan `--option`** sebelum menjawab di chat.
 - Gunakan script di `~/falcon/scripts/` dengan `python3 -I`:
   - `tracker.py` — kelola item worker & fase (`build` / `ship`)
   - `inbox.py` — kelola inbox, enrichment, pilihan keputusan, snooze

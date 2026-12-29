@@ -50,10 +50,15 @@ def _ensure_git_exclude(repo: Path) -> None:
             fh.write(".falcon/\n")
 
 
-def _create_worktree(repo: Path, name: str, base_branch: str | None = None) -> tuple[Path, str, str]:
+def _create_worktree(repo: Path, name: str, base_branch: str | None = None, allow_non_git: bool = False) -> tuple[Path, str, str]:
     git_check = fc.run_cmd(["git", "rev-parse", "--is-inside-work-tree"], cwd=repo)
     if git_check.returncode != 0:
-        raise RuntimeError(f"Bukan repositori git, isolasi worktree tidak mungkin: {repo}")
+        if allow_non_git:
+            return repo, "no-git", "no-git"
+        raise RuntimeError(
+            f"Bukan repositori git, isolasi worktree tidak mungkin: {repo}. "
+            "Tambahkan --allow-non-git bila memang sengaja menjalankan worker di folder non-git."
+        )
 
     _ensure_git_exclude(repo)
     wt_root = repo / ".falcon" / "worktrees"
@@ -151,7 +156,9 @@ def cmd_spawn(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     try:
-        wt_path, branch, base_branch = _create_worktree(repo, name, args.base or None)
+        wt_path, branch, base_branch = _create_worktree(
+            repo, name, args.base or None, allow_non_git=bool(args.allow_non_git)
+        )
     except (RuntimeError, OSError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         sys.exit(1)
@@ -523,6 +530,7 @@ def main() -> None:
     ps.add_argument("--task", default="")
     ps.add_argument("--focus", action="store_true")
     ps.add_argument("--no-tab", action="store_true")
+    ps.add_argument("--allow-non-git", action="store_true", help="Izinkan folder non-git tanpa isolasi worktree")
     ps.add_argument("--force", action="store_true")
     ps.set_defaults(func=cmd_spawn)
 
