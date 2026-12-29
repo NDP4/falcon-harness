@@ -55,6 +55,10 @@ def build_snapshot(days: int = 7) -> dict:
         it["hc_status"] = hc_status
         if hc_status == "blocked" and it.get("status") not in ("done", "dropped"):
             izin_live += 1
+            scr = fc.hc_cmd(["read", "--lines", "0", it["live_terminal"]], timeout=4)
+            it["permission_prompt"] = fc.parse_permission_prompt(scr.stdout) if scr.returncode == 0 else None
+        else:
+            it["permission_prompt"] = None
 
         # Compute truthful UI display status combining tracker state + live hc state
         if it.get("status") in ("done", "dropped"):

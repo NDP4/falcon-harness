@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -429,26 +430,102 @@ def _log_hook(worker_name: str, action: str, summary: str) -> None:
 
 
 def cmd_unblock(args: argparse.Namespace) -> None:
-    """Confirm trust prompt on a worker whose worktree has already been registered in trustedWorkspaces."""
+    """Confirm trust prompt or apply an explicit numbered command-permission choice verified by fingerprint."""
     slug, target, it = _resolve_target(args.name)
     wt = (it or {}).get("worktree") or ""
     rp = (it or {}).get("repo") or ""
     if wt or rp:
         fc.ensure_agy_trusted([p for p in (rp, wt) if p])
+
     screen = fc.hc_cmd(["read", "--lines", "0", target], timeout=8)
-    if "Do you trust the contents of this project?" in screen.stdout:
+    prompt = fc.parse_permission_prompt(screen.stdout) if screen.returncode == 0 else None
+    choice = int(getattr(args, "choice", 0) or 0)
+    expect = str(getattr(args, "expect", "") or "").strip()
+
+    # Explicit command-permission choice selected by Bos after reading the command & reason.
+    if choice > 0:
+        if not prompt or prompt.get("kind") != "command":
+            fc.safe_print_json({"ok": False, "unblocked": False, "error": "Dialog izin perintah tidak ditemukan di terminal worker."})
+            sys.exit(1)
+        if not expect or prompt.get("fingerprint") != expect:
+            fc.safe_print_json({
+                "ok": False,
+                "unblocked": False,
+                "stale": True,
+                "error": "Dialog perintah sudah berubah; muat ulang dan baca perintah terbaru sebelum memilih.",
+                "prompt": prompt,
+            })
+            sys.exit(1)
+        opts = {int(o["number"]): str(o["label"]) for o in (prompt.get("options") or [])}
+        if choice not in opts:
+            fc.safe_print_json({"ok": False, "unblocked": False, "error": f"Pilihan {choice} tidak tersedia (opsi: {sorted(opts)})."})
+            sys.exit(1)
+
+        cur_sel = int(prompt.get("selected") or 1)
+        delta = choice - cur_sel
+        if delta != 0:
+            key_dir = "down" if delta > 0 else "up"
+            for _ in range(abs(delta)):
+                kres = fc.hc_cmd(["keys", target, key_dir], timeout=8)
+                if kres.returncode != 0:
+                    fc.safe_print_json({"ok": False, "unblocked": False, "error": f"Gagal navigasi {key_dir}: {kres.stderr.strip()}"})
+                    sys.exit(1)
+                time.sleep(0.08)
+            time.sleep(0.12)
+            verify_scr = fc.hc_cmd(["read", "--lines", "0", target], timeout=8)
+            recheck = fc.parse_permission_prompt(verify_scr.stdout) if verify_scr.returncode == 0 else None
+            if (
+                not recheck
+                or recheck.get("kind") != "command"
+                or recheck.get("fingerprint") != expect
+                or int(recheck.get("selected") or 0) != choice
+            ):
+                fc.safe_print_json({
+                    "ok": False,
+                    "unblocked": False,
+                    "error": "Cursor pilihan belum terverifikasi di nomor yang diminta; Enter dibatalkan demi keamanan.",
+                    "prompt": recheck,
+                })
+                sys.exit(1)
+
+        res = fc.hc_cmd(["keys", target, "enter"], timeout=8)
+        opt_label = opts[choice]
+        action = "deny" if opt_label.lower().startswith("no") else "allow"
+        cmd_short = (prompt.get("command") or "").replace("\n", " ")[:120]
+        _log_hook(slug, action, f"[{choice}] {cmd_short} — {opt_label}")
+        fc.safe_print_json({
+            "ok": res.returncode == 0,
+            "unblocked": res.returncode == 0,
+            "chosen": choice,
+            "label": opt_label,
+            "command": prompt.get("command") or "",
+            "worker": slug,
+            "target": target,
+        })
+        if res.returncode != 0:
+            sys.exit(1)
+        return
+
+    if prompt and prompt.get("kind") == "trust":
         res = fc.hc_cmd(["keys", target, "enter"], timeout=8)
         _log_hook(slug, "allow", "Izinkan akses folder worktree")
         fc.safe_print_json({"ok": res.returncode == 0, "unblocked": True, "worker": slug, "target": target})
         return
-    if "Run this command?" in screen.stdout:
-        # Never approve a command unseen: open the worker tab so Bos reads it and answers there.
+    if prompt and prompt.get("kind") == "command":
+        # Never approve a command unseen: open the worker tab & return parsed prompt so Bos chooses explicitly.
         tab_id = ((it or {}).get("worker") or {}).get("herdr_tab")
         if tab_id:
             fc.herdr_cmd(["do", "tab.select", json.dumps({"id": tab_id})])
         else:
             fc.herdr_cmd(["do", "agent.focus", json.dumps({"terminal": target})])
-        fc.safe_print_json({"ok": True, "unblocked": False, "needs_review": True, "worker": slug, "target": target})
+        fc.safe_print_json({
+            "ok": True,
+            "unblocked": False,
+            "needs_review": True,
+            "worker": slug,
+            "target": target,
+            "prompt": prompt,
+        })
         return
     fc.safe_print_json({"ok": True, "unblocked": False, "reason": "tidak sedang di dialog izin", "worker": slug, "target": target})
 
@@ -562,6 +639,8 @@ def main() -> None:
 
     pub = sub.add_parser("unblock")
     pub.add_argument("name")
+    pub.add_argument("--choice", type=int, default=0, help="Nomor opsi (1..N) untuk dialog 'Run this command?'")
+    pub.add_argument("--expect", default="", help="Fingerprint dialog izin untuk mencegah salah-klik saat prompt berubah")
     pub.set_defaults(func=cmd_unblock)
 
     pcl = sub.add_parser("close")

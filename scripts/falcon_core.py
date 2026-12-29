@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -489,6 +490,94 @@ def resolve_worker_terminal(worker_name: str, recorded_term: str = "", live_term
         where = (t.get("where") or "").lower()
         if where.endswith(f"/ {slug}") or where.endswith(f"/ {hc_name}"):
             return t
+    return None
+
+
+def parse_permission_prompt(screen: str) -> dict[str, Any] | None:
+    """Parse an interactive agy permission dialog (trust or command) from raw terminal output."""
+    text = (screen or "").replace("\r\n", "\n").replace("\r", "\n")
+    if not text.strip():
+        return None
+    if "Do you trust the contents of this project?" in text:
+        fp = hashlib.sha256(b"trust|project").hexdigest()[:12]
+        return {
+            "kind": "trust",
+            "title": "Izin akses folder",
+            "command": "",
+            "reason": "Worker meminta izin untuk mengakses folder proyek/worktree.",
+            "options": [],
+            "selected": 1,
+            "fingerprint": fp,
+        }
+    if "Run this command?" in text:
+        lines = text.splitlines()
+        run_idx = -1
+        for i in range(len(lines) - 1, -1, -1):
+            if "Run this command?" in lines[i]:
+                run_idx = i
+                break
+        if run_idx < 0:
+            return None
+
+        # Collect Reason & Requesting permission for: above "Run this command?"
+        start_idx = max(0, run_idx - 40)
+        for i in range(run_idx - 1, start_idx - 1, -1):
+            if lines[i].strip() == "Command":
+                start_idx = i
+                break
+        above = lines[start_idx:run_idx]
+        reason_lines: list[str] = []
+        cmd_lines: list[str] = []
+        mode = ""
+        for raw in above:
+            s = raw.strip()
+            if not s or set(s) <= {"─", "-", "="} or s == "Command":
+                continue
+            if s.startswith("Reason:"):
+                mode = "reason"
+                rest = s[len("Reason:"):].strip()
+                if rest:
+                    reason_lines.append(rest)
+                continue
+            if s.startswith("Requesting permission for:"):
+                mode = "command"
+                rest = s[len("Requesting permission for:"):].strip()
+                if rest:
+                    cmd_lines.append(rest)
+                continue
+            if mode == "reason":
+                reason_lines.append(s)
+            elif mode == "command":
+                cmd_lines.append(s)
+
+        # Parse numbered options below "Run this command?"
+        opt_re = re.compile(r"^\s*(>)?\s*(\d+)\.\s+(.+?)\s*$")
+        options: list[dict[str, Any]] = []
+        selected = 1
+        for raw in lines[run_idx + 1: run_idx + 16]:
+            if "↑/↓" in raw or "esc to cancel" in raw:
+                break
+            m = opt_re.match(raw)
+            if m:
+                is_sel = bool(m.group(1))
+                num = int(m.group(2))
+                label = m.group(3).strip()
+                options.append({"number": num, "label": label, "selected": is_sel})
+                if is_sel:
+                    selected = num
+
+        reason = sanitize_text(" ".join(reason_lines)).strip()
+        command = sanitize_text("\n".join(cmd_lines)).strip()
+        fp = hashlib.sha256(f"command|{command}|{reason}|{len(options)}".encode("utf-8")).hexdigest()[:12]
+        return {
+            "kind": "command",
+            "title": "Izin perintah",
+            "command": command,
+            "reason": reason,
+            "options": options,
+            "selected": selected,
+            "fingerprint": fp,
+        }
     return None
 
 
