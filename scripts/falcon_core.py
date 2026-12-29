@@ -432,22 +432,43 @@ def get_live_hc_terminals() -> list[dict[str, Any]]:
     return live
 
 
-def resolve_coordinator_terminal(live_terms: list[dict[str, Any]] | None = None) -> str:
-    coord = get_coordinator_name()
+SHELL_AGENTS = {"", "bash", "sh", "zsh", "fish", "dash", "nu"}
+
+
+def is_agent_terminal(term: dict[str, Any] | None) -> bool:
+    """Return True if the hc terminal is running a real coding agent (not an exited/plain shell)."""
+    if not isinstance(term, dict):
+        return False
+    agent = str(term.get("agent") or "").strip().lower()
+    return agent not in SHELL_AGENTS
+
+
+def find_coordinator_entry(live_terms: list[dict[str, Any]] | None = None, require_agent: bool = False) -> dict[str, Any] | None:
+    coord = get_coordinator_name().lower()
     live = live_terms if live_terms is not None else get_live_hc_terminals()
-    for t in live:
-        if (t.get("name") or "").lower() == coord.lower():
-            return str(t.get("address") or t.get("name"))
-    for t in live:
+    pool = [t for t in live if is_agent_terminal(t)] if require_agent else live
+    for t in pool:
+        if (t.get("name") or "").lower() == coord:
+            return t
+    for t in pool:
         if (t.get("labels") or {}).get("falcon.role") == "coordinator":
-            return str(t.get("address"))
+            return t
     home_str = str(FALCON_HOME)
-    for t in live:
-        if (t.get("agent") or "") and (
+    for t in pool:
+        if is_agent_terminal(t) and (
             (t.get("cwd") or "") == home_str
             or f"{coord} / {coord}" in (t.get("where") or "").lower()
         ):
-            return str(t.get("address"))
+            return t
+    return None
+
+
+def resolve_coordinator_terminal(live_terms: list[dict[str, Any]] | None = None) -> str:
+    coord = get_coordinator_name()
+    live = live_terms if live_terms is not None else get_live_hc_terminals()
+    hit = find_coordinator_entry(live, require_agent=True) or find_coordinator_entry(live, require_agent=False)
+    if hit:
+        return str(hit.get("address") or hit.get("name") or coord)
     return coord
 
 

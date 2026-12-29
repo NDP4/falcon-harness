@@ -72,7 +72,23 @@ print('    trusted:', added if added else 'already trusted')
 fi
 
 echo
-echo "==> 6. Refreshing initial quota & GitHub cache (best effort)..."
+echo "==> 6. Installing desktop launcher (Falcon Harness)..."
+mkdir -p "$HOME/.local/share/applications"
+cat > "$HOME/.local/share/applications/falcon-harness.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Falcon Harness
+Comment=Terminal-First AI Agent Orchestrator on Herdr
+Exec=$FALCON_HOME/start.sh
+Icon=herdr-app
+Terminal=false
+Categories=Development;
+StartupWMClass=herdr-app
+EOF
+echo "    Created ~/.local/share/applications/falcon-harness.desktop"
+
+echo
+echo "==> 7. Refreshing initial quota & GitHub cache (best effort)..."
 if command -v agy >/dev/null 2>&1; then
   python3 -I "$FALCON_HOME/scripts/quota.py" --refresh >/dev/null 2>&1 || true
 fi

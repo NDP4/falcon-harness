@@ -38,9 +38,28 @@ export default class FalconSidebar extends View {
   init(_props, cx) {
     this.data = null;
     this.lastActiveTab = null;
+    this.bootChecked = false;
     if (checking()) return;
     this.refresh(cx);
+    this.ensureCoordinatorReady(cx);
     cx.timer.every(2500, (cx) => this.refresh(cx));
+  }
+
+  async ensureCoordinatorReady(cx) {
+    if (this.bootChecked) return;
+    this.bootChecked = true;
+    try {
+      const res = await exec("python3", [
+        "-I", `${home()}/falcon/scripts/ensure_coordinator.py`, "--if-missing",
+      ], { timeout: 30000 });
+      if (res.code === 0 && res.stdout) {
+        const out = JSON.parse(res.stdout);
+        if (out.action === "spawned") {
+          notify({ title: "Falcon siap standby", body: `Koordinator (${out.engine || "agy"}) otomatis dijalankan`, level: "success", timeout: 2600 });
+          await this.refresh(cx);
+        }
+      }
+    } catch {}
   }
 
   async refresh(cx) {
