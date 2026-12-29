@@ -66,9 +66,28 @@ export default class FalconWorker extends View {
       if (out.unblocked) {
         notify({ title: `Workspace w-${w.name} diizinkan`, level: "success", timeout: 2200 });
       } else if (out.needs_review) {
-        notify({ title: `w-${w.name}: baca perintahnya`, body: "Jawab dialog izin di tab worker", level: "info", timeout: 4000 });
+        notify({ title: `w-${w.name}: baca perintahnya`, body: "Pilih opsi 1–4 langsung di atas", level: "info", timeout: 4000 });
       }
     } catch {}
+    await this.refreshNow(cx);
+  }
+
+  async choosePermission(w, optNum, fp, cx) {
+    try {
+      const res = await exec("python3", [
+        "-I", `${home()}/falcon/scripts/worker.py`, "unblock", w.name,
+        "--choice", String(optNum), "--expect", String(fp || ""),
+      ], { timeout: 20000 });
+      let out = {};
+      try { out = JSON.parse(res.stdout || "{}"); } catch {}
+      if (res.code === 0 && out.unblocked) {
+        notify({ title: `w-${w.name}: opsi ${optNum} dikirim`, body: out.label || "", level: "success", timeout: 2400 });
+      } else {
+        notify({ title: `w-${w.name}: gagal mengirim pilihan`, body: out.error || res.stderr || "Periksa dialog terbaru", level: "warning", timeout: 4000 });
+      }
+    } catch (e) {
+      notify({ title: "Gagal mengirim pilihan", body: String(e), level: "error", timeout: 3500 });
+    }
     await this.refreshNow(cx);
   }
 
@@ -226,15 +245,70 @@ export default class FalconWorker extends View {
               .child(div().text_size(9).text_color("#7c7e73").child(`→ ${isShip ? "SELESAI" : "RILIS"} · ${(w.engine ?? "agy").toUpperCase()}`))
           )
       )
-      .when(uiSt === "blocked", (el) =>
-        el.child(
+      .when(uiSt === "blocked", (el) => {
+        const pp = w.permission_prompt;
+        if (pp?.kind === "command" && (pp.options ?? []).length > 0) {
+          return el.child(
+            v_flex()
+              .p(10)
+              .gap(5)
+              .rounded(4)
+              .border_1()
+              .border_color("#facc15")
+              .bg("#121004")
+              .child(
+                h_flex()
+                  .gap(6)
+                  .items_center()
+                  .child(div().px(5).py(1).rounded(2).bg("#facc15").text_color("#000000").text_size(8.8).font_bold().child("IZIN PERINTAH"))
+                  .child(div().flex_1().truncate().text_size(11).font_bold().text_color("#fde047").child(pp.command || "-"))
+              )
+              .when(Boolean(pp.reason), (e) =>
+                e.child(div().text_size(9.8).text_color("#d4d6c8").child(pp.reason))
+              )
+              .child(
+                v_flex()
+                  .gap(4)
+                  .pt(2)
+                  .children(
+                    pp.options.map((opt) => {
+                      const isDeny = (opt.label || "").toLowerCase().startsWith("no");
+                      const isOne = opt.number === 1;
+                      return div()
+                        .id(`fw-perm-${w.name}-${opt.number}`)
+                        .px(8)
+                        .py(5)
+                        .rounded(3)
+                        .border_1()
+                        .border_color(isDeny ? "#5c202a" : isOne ? "#d7ff00" : "#2f3329")
+                        .bg(isDeny ? "#1f0b10" : isOne ? "#1a1f07" : "#0b0c09")
+                        .text_color(isDeny ? "#fda4af" : isOne ? "#d7ff00" : "#f1f2ea")
+                        .text_size(9.8)
+                        .font_semibold()
+                        .cursor_pointer()
+                        .hover((s) => s.opacity(0.9))
+                        .on_click((_e, cx) => this.choosePermission(w, opt.number, pp.fingerprint, cx))
+                        .child(`${opt.number}. ${opt.label}`);
+                    })
+                  )
+              )
+          );
+        }
+        return el.child(
           h_flex()
             .p(9)
             .gap(8)
             .items_center()
             .rounded(4)
             .bg("#facc15")
-            .child(div().flex_1().text_size(10.5).font_bold().text_color("#000000").child("Worker tertahan menunggu izin folder/aksi di tab terminalnya."))
+            .child(
+              div()
+                .flex_1()
+                .text_size(10.5)
+                .font_bold()
+                .text_color("#000000")
+                .child(pp?.kind === "trust" ? "Worker tertahan menunggu izin akses folder." : "Worker tertahan menunggu izin di tab terminalnya.")
+            )
             .child(
               div()
                 .id("fw-unblock")
@@ -247,10 +321,10 @@ export default class FalconWorker extends View {
                 .font_bold()
                 .cursor_pointer()
                 .on_click((_e, cx) => this.unblockWorker(w, cx))
-                .child("✓ IZINKAN")
+                .child(pp?.kind === "trust" ? "✓ IZINKAN" : "BUKA TAB")
             )
-        )
-      )
+        );
+      })
       .child(
         v_flex()
           .p(10)

@@ -131,13 +131,20 @@ export default class FalconSidebar extends View {
   }
 
   async unblockWorker(w, cx) {
+    const p = w.permission_prompt;
+    if (p?.kind === "command") {
+      this.openWorker(w);
+      notify({ title: `Tinjau izin w-${w.name}`, body: p.command || "Pilih opsi di panel Worker kanan", level: "info", timeout: 2800 });
+      return;
+    }
     try {
       const res = await exec("python3", ["-I", `${home()}/falcon/scripts/worker.py`, "unblock", w.name]);
       const out = res.code === 0 ? JSON.parse(res.stdout) : {};
       if (out.unblocked) {
         notify({ title: `Workspace w-${w.name} diizinkan`, level: "success", timeout: 2200 });
       } else if (out.needs_review) {
-        notify({ title: `w-${w.name}: baca perintahnya`, body: "Jawab dialog izin di tab worker", level: "info", timeout: 4000 });
+        this.openWorker(w);
+        notify({ title: `w-${w.name}: baca perintahnya`, body: "Pilih opsi di panel Worker kanan", level: "info", timeout: 3600 });
       }
     } catch {}
     await this.refresh(cx);
@@ -293,13 +300,23 @@ export default class FalconSidebar extends View {
             .child(badge(w.engine === "opencode" ? "OC" : "AGY", "#121310", w.engine === "opencode" ? "#38e8ff" : "#b4b6aa"))
             .when(Boolean(prShort), (e) => e.child(div().text_size(9.5).text_color("#7c7e73").child(prShort)))
         )
-        .when(uiSt === "blocked", (el) =>
-          el.child(
+        .when(uiSt === "blocked", (el) => {
+          const pp = w.permission_prompt;
+          const isCmd = pp?.kind === "command";
+          return el.child(
             h_flex()
               .pt(3)
               .gap(5)
               .items_center()
-              .child(div().flex_1().truncate().text_size(9.5).font_semibold().text_color("#facc15").child("! Menunggu izin di tab worker"))
+              .child(
+                div()
+                  .flex_1()
+                  .truncate()
+                  .text_size(9.5)
+                  .font_semibold()
+                  .text_color("#facc15")
+                  .child(isCmd ? `! ${pp.command || "Izin perintah"}` : "! Menunggu izin di tab worker")
+              )
               .child(
                 div()
                   .id(`fs-unblock-${w.name}`)
@@ -313,10 +330,10 @@ export default class FalconSidebar extends View {
                   .cursor_pointer()
                   .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
                   .on_click((e, cx) => { cx.stop_propagation(); this.unblockWorker(w, cx); })
-                  .child("IZINKAN")
+                  .child(isCmd ? "TINJAU" : "IZINKAN")
               )
-          )
-        )
+          );
+        })
         .when(uiSt !== "blocked" && Boolean(w.next), (el) =>
           el.child(div().pt(1).truncate().text_size(9.8).text_color(uiSt === "needs_decision" ? "#d7ff00" : t.dim).child(`→ ${w.next}`))
         );

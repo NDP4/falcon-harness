@@ -86,9 +86,28 @@ export default class FalconKanban extends View {
       if (out.unblocked) {
         notify({ title: `Workspace w-${w.name} diizinkan`, level: "success", timeout: 2200 });
       } else if (out.needs_review) {
-        notify({ title: `w-${w.name}: baca perintahnya`, body: "Jawab dialog izin di tab worker", level: "info", timeout: 4000 });
+        notify({ title: `w-${w.name}: baca perintahnya`, body: "Pilih opsi 1–4 langsung di modal atau tab worker", level: "info", timeout: 4000 });
       }
     } catch {}
+    await this.reload(cx);
+  }
+
+  async choosePermission(w, optNum, fp, cx) {
+    try {
+      const res = await exec("python3", [
+        "-I", `${home()}/falcon/scripts/worker.py`, "unblock", w.name,
+        "--choice", String(optNum), "--expect", String(fp || ""),
+      ], { timeout: 20000 });
+      let out = {};
+      try { out = JSON.parse(res.stdout || "{}"); } catch {}
+      if (res.code === 0 && out.unblocked) {
+        notify({ title: `w-${w.name}: opsi ${optNum} dikirim`, body: out.label || "", level: "success", timeout: 2400 });
+      } else {
+        notify({ title: `w-${w.name}: gagal mengirim pilihan`, body: out.error || res.stderr || "Periksa dialog terbaru", level: "warning", timeout: 4000 });
+      }
+    } catch (e) {
+      notify({ title: "Gagal mengirim pilihan", body: String(e), level: "error", timeout: 3500 });
+    }
     await this.reload(cx);
   }
 
@@ -240,7 +259,8 @@ export default class FalconKanban extends View {
       const uiSt = detailW.ui_status ?? detailW.status ?? "working";
       const gitInfo = detailW.git_info ?? { exists: true };
       const statusHeadline =
-        uiSt === "blocked" ? `${detailW.name}: workernya tertahan menunggu izin folder` :
+        uiSt === "blocked"
+          ? `${detailW.name}: ${detailW.permission_prompt?.kind === "command" ? `menunggu izin perintah (${detailW.permission_prompt.command || "-"})` : "menunggu izin di tab worker"}` :
         uiSt === "needs_decision" ? `${detailW.name}: menunggu keputusan Bos` :
         uiSt === "working" ? `${detailW.name}: sedang mengerjakan tugas` :
         `${detailW.name}: workernya udah selesai, nunggu dilihat`;
@@ -305,7 +325,7 @@ export default class FalconKanban extends View {
                     .child(`Worker ${detailW.terminal_alive ? `masih jalan di ${detailW.live_terminal}` : "sudah berhenti"} · ke tab-nya, atau titip pesan ke ${coordTitle}`)
                 )
             )
-            .when(uiSt === "blocked", (el) =>
+            .when(uiSt === "blocked" && detailW.permission_prompt?.kind !== "command", (el) =>
               el.child(
                 div()
                   .id("fk-unblock-top")
@@ -318,7 +338,7 @@ export default class FalconKanban extends View {
                   .font_bold()
                   .cursor_pointer()
                   .on_click((_e, cx) => this.unblockWorker(detailW, cx))
-                  .child("✓ IZINKAN FOLDER")
+                  .child(detailW.permission_prompt?.kind === "trust" ? "✓ IZINKAN FOLDER" : "BUKA TAB")
               )
             )
             .child(
@@ -389,6 +409,54 @@ export default class FalconKanban extends View {
             .overflow_y_scroll()
             .p(16)
             .gap(12)
+            .when(uiSt === "blocked" && detailW.permission_prompt?.kind === "command" && (detailW.permission_prompt.options ?? []).length > 0, (el) => {
+              const pp = detailW.permission_prompt;
+              return el.child(
+                v_flex()
+                  .p(12)
+                  .gap(6)
+                  .rounded(4)
+                  .border_1()
+                  .border_color("#facc15")
+                  .bg("#121004")
+                  .child(
+                    h_flex()
+                      .gap(8)
+                      .items_center()
+                      .child(div().px(6).py(2).rounded(3).bg("#facc15").text_color("#000000").text_size(9.5).font_bold().child("IZIN PERINTAH"))
+                      .child(div().flex_1().text_size(12).font_bold().text_color("#fde047").child(pp.command || "-"))
+                  )
+                  .when(Boolean(pp.reason), (e) =>
+                    e.child(div().text_size(10.5).text_color("#d4d6c8").child(pp.reason))
+                  )
+                  .child(
+                    v_flex()
+                      .gap(5)
+                      .pt(3)
+                      .children(
+                        pp.options.map((opt) => {
+                          const isDeny = (opt.label || "").toLowerCase().startsWith("no");
+                          const isOne = opt.number === 1;
+                          return div()
+                            .id(`fk-perm-${detailW.name}-${opt.number}`)
+                            .px(10)
+                            .py(6)
+                            .rounded(4)
+                            .border_1()
+                            .border_color(isDeny ? "#5c202a" : isOne ? "#d7ff00" : "#2f3329")
+                            .bg(isDeny ? "#1f0b10" : isOne ? "#1a1f07" : "#0b0c09")
+                            .text_color(isDeny ? "#fda4af" : isOne ? "#d7ff00" : "#f1f2ea")
+                            .text_size(10.5)
+                            .font_semibold()
+                            .cursor_pointer()
+                            .hover((s) => s.opacity(0.9))
+                            .on_click((_e, cx) => this.choosePermission(detailW, opt.number, pp.fingerprint, cx))
+                            .child(`${opt.number}. ${opt.label}`);
+                        })
+                      )
+                  )
+              );
+            })
             .when(Boolean(detailW.decision) && (detailW.decision_options ?? []).length > 0, (el) =>
               el.child(
                 v_flex()
@@ -490,7 +558,9 @@ export default class FalconKanban extends View {
                           .text_color("#8b8d82")
                           .child(
                             uiSt === "blocked"
-                              ? "Worker belum memulai percakapan karena masih menunggu konfirmasi izin akses folder (klik ✓ IZINKAN FOLDER di atas)."
+                              ? (detailW.permission_prompt?.kind === "command"
+                                  ? "Worker sedang menunggu izin perintah di atas — pilih opsi 1–4 atau jawab langsung di tab worker."
+                                  : "Worker belum memulai percakapan karena masih menunggu konfirmasi izin akses folder (klik ✓ IZINKAN FOLDER di atas).")
                               : "Belum ada respons model yang tercatat di sesi ini."
                           ),
                       ]
