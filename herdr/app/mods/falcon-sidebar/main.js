@@ -54,8 +54,24 @@ export default class FalconSidebar extends View {
       ], { timeout: 30000 });
       if (res.code === 0 && res.stdout) {
         const out = JSON.parse(res.stdout);
+        const resumed = Array.isArray(out.workers_resumed) ? out.workers_resumed.length : 0;
         if (out.action === "spawned") {
-          notify({ title: "Falcon siap standby", body: `Koordinator (${out.engine || "agy"}) otomatis dijalankan`, level: "success", timeout: 2600 });
+          notify({
+            title: "Falcon siap standby",
+            body: resumed > 0
+              ? `Koordinator + ${resumed} worker otomatis dilanjutkan`
+              : `Koordinator (${out.engine || "agy"}) otomatis dijalankan`,
+            level: "success",
+            timeout: 3000,
+          });
+          await this.refresh(cx);
+        } else if (resumed > 0) {
+          notify({
+            title: `${resumed} worker otomatis dilanjutkan`,
+            body: out.workers_resumed.map((x) => x.worker).join(", "),
+            level: "success",
+            timeout: 3000,
+          });
           await this.refresh(cx);
         }
       }

@@ -49,9 +49,10 @@ def build_snapshot(days: int = 7) -> dict:
         slug = it["name"]
         rec_term = (it.get("worker") or {}).get("terminal", "")
         live_t = fc.resolve_worker_terminal(slug, recorded_term=rec_term, live_terms=live_terms)
-        it["terminal_alive"] = live_t is not None
+        agent_alive = fc.is_agent_terminal(live_t)
+        it["terminal_alive"] = agent_alive
         it["live_terminal"] = (live_t or {}).get("address") or rec_term or f"w-{slug}"
-        hc_status = (live_t or {}).get("status") or ("offline" if it.get("status") not in ("done", "dropped") else "done")
+        hc_status = ((live_t or {}).get("status") if agent_alive else None) or ("offline" if it.get("status") not in ("done", "dropped") else "done")
         it["hc_status"] = hc_status
         if hc_status == "blocked" and it.get("status") not in ("done", "dropped"):
             izin_live += 1

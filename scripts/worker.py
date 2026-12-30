@@ -17,21 +17,7 @@ import tracker  # noqa: E402
 
 
 def _find_falcon_space_id() -> str | None:
-    res = fc.herdr_cmd(["ls"])
-    if res.returncode != 0:
-        return None
-    try:
-        data = json.loads(res.stdout)
-        spaces = data if isinstance(data, list) else data.get("spaces", [])
-        coord = fc.get_coordinator_name()
-        for sp in spaces:
-            if (sp.get("name") or "").lower() == coord.lower():
-                return sp.get("id")
-        if spaces:
-            return spaces[0].get("id")
-    except Exception:
-        return None
-    return None
+    return fc.find_active_falcon_space_id()
 
 
 def _ensure_git_exclude(repo: Path) -> None:
@@ -134,6 +120,105 @@ def _guard_env(branch: str) -> list[str]:
     ]
 
 
+def _build_worker_argv(
+    engine: str,
+    repo: Path,
+    branch: str,
+    *,
+    prompt: str = "",
+    session_uuid: str = "",
+    continue_session: bool = False,
+) -> list[str]:
+    """Build guarded argv for spawning or resuming a worker session."""
+    if engine == "agy":
+        model = fc.get_conf("FALCON_AGY_MODEL", "").strip()
+        argv = [
+            "agy", "--mode", "auto",
+            "--add-dir", str(repo),
+        ]
+        # Not FALCON_HOME itself: its root holds .env.
+        for sub_dir in (fc.STATE_DIR, fc.FALCON_HOME / "scripts", fc.TEMPLATES_DIR, fc.DOCS_DIR):
+            argv += ["--add-dir", str(sub_dir)]
+        if model:
+            argv += ["--model", model]
+        if session_uuid:
+            argv += ["--conversation", session_uuid]
+        elif continue_session:
+            argv += ["--continue"]
+        elif prompt:
+            argv += ["--prompt-interactive", prompt]
+    else:
+        model = fc.get_conf("FALCON_OPENCODE_MODEL", "").strip()
+        argv = ["opencode", "--auto"]
+        if model:
+            argv += ["--model", model]
+        if session_uuid:
+            argv += ["--session", session_uuid]
+        elif continue_session:
+            argv += ["--continue"]
+        elif prompt:
+            argv += ["--prompt", prompt]
+    return _guard_env(branch) + argv
+
+
+def _launch_worker_session(
+    name: str,
+    engine: str,
+    wt_path: Path,
+    argv: list[str],
+    space_id: str | None,
+    *,
+    no_tab: bool = False,
+    focus: bool = False,
+) -> tuple[str, str, str]:
+    hc_name = f"w-{name}"
+    herdr_tab_id = ""
+    terminal_id = ""
+    spawn_method = "hc"
+
+    if space_id and not no_tab:
+        tab_payload = {
+            "name": hc_name,
+            "space": space_id,
+            "folder": str(wt_path),
+            "argv": argv,
+            "focus": bool(focus),
+        }
+        res_tab = fc.herdr_cmd(["do", "tab.new", json.dumps(tab_payload)], timeout=20)
+        if res_tab.returncode == 0:
+            try:
+                parsed = json.loads(res_tab.stdout)
+                herdr_tab_id = str(parsed.get("tab") or "")
+                terminal_id = str(parsed.get("terminal") or "")
+                spawn_method = "herdr-tab"
+                if terminal_id:
+                    fc.hc_cmd(["label", terminal_id, f"falcon.worker={name}", f"falcon.engine={engine}"], timeout=8)
+            except Exception:
+                pass
+
+    if not terminal_id:
+        run_args = [
+            "run", "--bg", "--keep",
+            "--name", hc_name,
+            "--cwd", str(wt_path),
+            "--label", f"falcon.worker={name}",
+            "--label", f"falcon.engine={engine}",
+        ]
+        if space_id:
+            run_args += ["--label", f"herdr.space={space_id}"]
+        run_args += ["--", *argv]
+        res_hc = fc.hc_cmd(run_args, timeout=30)
+        if res_hc.returncode != 0:
+            raise RuntimeError(f"Gagal menjalankan worker via hc: {res_hc.stderr.strip()}")
+        try:
+            hc_out = json.loads(res_hc.stdout)
+            terminal_id = str(hc_out.get("id") or hc_out.get("address") or hc_name)
+        except Exception:
+            terminal_id = hc_name
+
+    return herdr_tab_id, terminal_id, spawn_method
+
+
 def _active_worker_count() -> int:
     data = tracker._load()
     return sum(1 for it in data["items"].values() if it.get("status") not in ("done", "dropped"))
@@ -175,73 +260,17 @@ def cmd_spawn(args: argparse.Namespace) -> None:
     prompt_file = prompt_dir / f"{name}.md"
     prompt_file.write_text(prompt, encoding="utf-8")
 
-    if engine == "agy":
-        model = fc.get_conf("FALCON_AGY_MODEL", "").strip()
-        argv = [
-            "agy", "--mode", "auto",
-            "--add-dir", str(repo),
-        ]
-        # Not FALCON_HOME itself: its root holds .env.
-        for sub_dir in (fc.STATE_DIR, fc.FALCON_HOME / "scripts", fc.TEMPLATES_DIR, fc.DOCS_DIR):
-            argv += ["--add-dir", str(sub_dir)]
-        if model:
-            argv += ["--model", model]
-        argv += ["--prompt-interactive", prompt]
-    else:
-        model = fc.get_conf("FALCON_OPENCODE_MODEL", "").strip()
-        argv = ["opencode", "--auto"]
-        if model:
-            argv += ["--model", model]
-        argv += ["--prompt", prompt]
-
-    argv = _guard_env(branch) + argv
+    argv = _build_worker_argv(engine, repo, branch, prompt=prompt)
 
     hc_name = f"w-{name}"
     space_id = _find_falcon_space_id()
-    herdr_tab_id = ""
-    terminal_id = ""
-    spawn_method = "hc"
-
-    if space_id and not args.no_tab:
-        tab_payload = {
-            "name": hc_name,
-            "space": space_id,
-            "folder": str(wt_path),
-            "argv": argv,
-            "focus": bool(args.focus),
-        }
-        res_tab = fc.herdr_cmd(["do", "tab.new", json.dumps(tab_payload)])
-        if res_tab.returncode == 0:
-            try:
-                parsed = json.loads(res_tab.stdout)
-                herdr_tab_id = parsed.get("tab", "")
-                terminal_id = parsed.get("terminal", "")
-                spawn_method = "herdr-tab"
-                if terminal_id:
-                    fc.hc_cmd(["label", terminal_id, f"falcon.worker={name}", f"falcon.engine={engine}"])
-            except Exception:
-                pass
-
-    if not terminal_id:
-        run_args = [
-            "run", "--bg", "--keep",
-            "--name", hc_name,
-            "--cwd", str(wt_path),
-            "--label", f"falcon.worker={name}",
-            "--label", f"falcon.engine={engine}",
-        ]
-        if space_id:
-            run_args += ["--label", f"herdr.space={space_id}"]
-        run_args += ["--", *argv]
-        res_hc = fc.hc_cmd(run_args, timeout=30)
-        if res_hc.returncode != 0:
-            print(json.dumps({"error": f"Gagal menjalankan worker via hc: {res_hc.stderr.strip()}"}), file=sys.stderr)
-            sys.exit(1)
-        try:
-            hc_out = json.loads(res_hc.stdout)
-            terminal_id = hc_out.get("id") or hc_out.get("address") or hc_name
-        except Exception:
-            terminal_id = hc_name
+    try:
+        herdr_tab_id, terminal_id, spawn_method = _launch_worker_session(
+            name, engine, wt_path, argv, space_id, no_tab=bool(args.no_tab), focus=bool(args.focus)
+        )
+    except RuntimeError as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        sys.exit(1)
 
     worker_meta = {
         "host": "herdr",
@@ -540,6 +569,145 @@ def cmd_close(args: argparse.Namespace) -> None:
     tracker.cmd_close(argparse.Namespace(name=slug, note=args.note or f"Worker ditutup ({status})"), status)
 
 
+WORKER_BOOT_STATE_FILE = fc.STATE_DIR / "worker_boot.json"
+WORKER_BOOT_COOLDOWN_SEC = 25
+
+
+def resume_open_workers(
+    space_id: str | None = None,
+    target_name: str = "",
+    *,
+    focus: bool = False,
+    force: bool = False,
+) -> dict:
+    """Automatically reopen chat sessions for open tracker workers whose agent exited/stopped."""
+    fc.ensure_dirs()
+    resumed: list[dict] = []
+    skipped: list[dict] = []
+    errors: list[dict] = []
+    slug_filter = fc.normalize_worker_name(target_name) if target_name else ""
+
+    with fc.file_lock("worker_boot"):
+        live = fc.get_live_hc_terminals()
+        active_space = space_id or fc.find_active_falcon_space_id(live)
+        agy_telem = fc.read_all_agy_telemetry()
+        boot_state = fc.read_json(WORKER_BOOT_STATE_FILE, {})
+        if not isinstance(boot_state, dict):
+            boot_state = {}
+        now = time.time()
+        data = tracker._load()
+
+        for slug, it in sorted((data.get("items") or {}).items()):
+            if slug_filter and slug != slug_filter:
+                continue
+            if it.get("status") in ("done", "dropped"):
+                continue
+
+            wm = dict(it.get("worker") or {})
+            rec_term = str(wm.get("terminal") or "")
+            live_t = fc.resolve_worker_terminal(slug, recorded_term=rec_term, live_terms=live)
+            if fc.is_agent_terminal(live_t) and not force:
+                skipped.append({"worker": slug, "reason": "already_running", "terminal": str(live_t.get("address") or "")})
+                continue
+
+            last_ts = float(boot_state.get(slug) or 0.0)
+            if not force and (now - last_ts) < WORKER_BOOT_COOLDOWN_SEC:
+                skipped.append({"worker": slug, "reason": "cooldown"})
+                continue
+
+            wt_str = str(it.get("worktree") or wm.get("worktree") or "")
+            repo_str = str(it.get("repo") or wm.get("repo") or wt_str)
+            if not wt_str:
+                skipped.append({"worker": slug, "reason": "no_worktree"})
+                continue
+            wt_path = Path(wt_str).expanduser().resolve()
+            repo_path = Path(repo_str).expanduser().resolve() if repo_str else wt_path
+            if not wt_path.exists():
+                skipped.append({"worker": slug, "reason": "worktree_missing", "worktree": str(wt_path)})
+                continue
+
+            engine = str(it.get("engine") or wm.get("engine") or "agy").lower()
+            if engine not in ("agy", "opencode"):
+                engine = "agy"
+            branch = str(it.get("branch") or wm.get("branch") or "no-git")
+            telem = agy_telem.get(str(wt_path)) or {}
+            session_uuid = str(telem.get("session_uuid") or wm.get("session_uuid") or "").strip()
+            prompt_file = Path(str(wm.get("prompt_file") or (fc.STATE_DIR / "prompts" / f"{slug}.md")))
+            fallback_prompt = prompt_file.read_text(encoding="utf-8") if (not session_uuid and prompt_file.exists()) else ""
+
+            if engine == "agy":
+                fc.ensure_agy_trusted([repo_path, wt_path])
+
+            argv = _build_worker_argv(
+                engine,
+                repo_path,
+                branch,
+                prompt=fallback_prompt,
+                session_uuid=session_uuid,
+                continue_session=(not session_uuid and not fallback_prompt),
+            )
+            boot_state[slug] = now
+            fc.write_json(WORKER_BOOT_STATE_FILE, boot_state)
+
+            try:
+                tab_id, term_id, method = _launch_worker_session(
+                    slug, engine, wt_path, argv, active_space, focus=bool(focus and slug_filter)
+                )
+            except RuntimeError as exc:
+                boot_state[slug] = 0.0
+                fc.write_json(WORKER_BOOT_STATE_FILE, boot_state)
+                errors.append({"worker": slug, "error": str(exc)})
+                continue
+
+            with fc.file_lock("tracker"):
+                tdata = tracker._load()
+                if slug in tdata.get("items", {}):
+                    cur_wm = dict(tdata["items"][slug].get("worker") or {})
+                    cur_wm.update({
+                        "host": "herdr",
+                        "name": f"w-{slug}",
+                        "engine": engine,
+                        "herdr_tab": tab_id or cur_wm.get("herdr_tab", ""),
+                        "terminal": term_id,
+                        "spawn_method": method,
+                        "worktree": str(wt_path),
+                        "repo": str(repo_path),
+                        "branch": branch,
+                    })
+                    if session_uuid:
+                        cur_wm["session_uuid"] = session_uuid
+                    tdata["items"][slug]["worker"] = cur_wm
+                    tdata["items"][slug]["updated_at"] = fc.now_iso()
+                    fc.write_json(fc.TRACKER_FILE, tdata)
+
+            fc.append_event(
+                "worker.autoresume",
+                f"Auto-resumed {slug} ({engine}) -> {term_id}" + (f" [{session_uuid[:8]}]" if session_uuid else ""),
+                {"worker": slug, "engine": engine, "terminal": term_id, "tab": tab_id, "session_uuid": session_uuid},
+            )
+            resumed.append({
+                "worker": slug,
+                "engine": engine,
+                "terminal": term_id,
+                "tab": tab_id,
+                "session_uuid": session_uuid,
+                "mode": "conversation" if session_uuid else ("prompt" if fallback_prompt else "continue"),
+            })
+
+    return {"ok": len(errors) == 0, "space": active_space or "", "resumed": resumed, "skipped": skipped, "errors": errors}
+
+
+def cmd_resume(args: argparse.Namespace) -> None:
+    out = resume_open_workers(
+        target_name=args.name or "",
+        focus=bool(args.focus),
+        force=bool(args.force),
+    )
+    fc.safe_print_json(out)
+    if not out.get("ok"):
+        sys.exit(1)
+
+
 def cmd_list(_args: argparse.Namespace) -> None:
     terms = fc.get_live_hc_terminals()
     fc.safe_print_json({"count": len(terms), "terminals": terms})
@@ -648,6 +816,12 @@ def main() -> None:
     pcl.add_argument("--drop", action="store_true")
     pcl.add_argument("--note", default="")
     pcl.set_defaults(func=cmd_close)
+
+    pr_res = sub.add_parser("resume", help="Resume chat sessions for open workers whose agent is no longer running")
+    pr_res.add_argument("name", nargs="?", default="")
+    pr_res.add_argument("--focus", action="store_true")
+    pr_res.add_argument("--force", action="store_true")
+    pr_res.set_defaults(func=cmd_resume)
 
     pl = sub.add_parser("list")
     pl.set_defaults(func=cmd_list)

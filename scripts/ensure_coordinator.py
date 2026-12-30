@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import falcon_core as fc  # noqa: E402
+import worker  # noqa: E402
 
 BOOT_STATE_FILE = fc.STATE_DIR / "coordinator_boot.json"
 BOOT_COOLDOWN_SEC = 20
@@ -25,19 +26,8 @@ BOOTSTRAP_PROMPT = (
 )
 
 
-def _find_space(coord: str) -> str | None:
-    res = fc.herdr_cmd(["ls"], timeout=8)
-    if res.returncode != 0 or not res.stdout.strip():
-        return None
-    try:
-        data = json.loads(res.stdout)
-        spaces = data if isinstance(data, list) else data.get("spaces", [])
-        for sp in spaces:
-            if (sp.get("name") or "").lower() == coord.lower():
-                return sp.get("id")
-    except Exception:
-        return None
-    return None
+def _find_space(coord: str, live: list[dict] | None = None) -> str | None:
+    return fc.find_active_falcon_space_id(live)
 
 
 def _focus_coordinator(entry: dict, space_id: str | None) -> None:
@@ -72,16 +62,19 @@ def ensure_coordinator(focus: bool = False, quiet: bool = False, force_spawn: bo
     with fc.file_lock("ensure_coordinator"):
         live = fc.get_live_hc_terminals()
         existing = fc.find_coordinator_entry(live, require_agent=True)
-        space_id = _find_space(coord)
+        space_id = _find_space(coord, live)
         if existing and not force_spawn:
             if focus:
                 _focus_coordinator(existing, space_id)
+            worker_out = worker.resume_open_workers(space_id=space_id, focus=False)
             return {
                 "ok": True,
                 "action": "already_running",
                 "terminal": str(existing.get("address") or existing.get("name") or coord),
                 "agent": str(existing.get("agent") or ""),
                 "space": space_id or "",
+                "workers_resumed": worker_out.get("resumed", []),
+                "workers_skipped": worker_out.get("skipped", []),
             }
 
         # Prevent rapid double-spawn when UI mods reload during startup.
@@ -156,6 +149,7 @@ def ensure_coordinator(focus: bool = False, quiet: bool = False, force_spawn: bo
             f"Coordinator {coord} ({engine}) spawned -> {term_id or 'failed'}",
             {"ok": ok, "terminal": term_id, "tab": tab_id, "space": space_id or ""},
         )
+        worker_out = worker.resume_open_workers(space_id=space_id, focus=False) if ok else {"resumed": [], "skipped": []}
         return {
             "ok": ok,
             "action": "spawned" if ok else "failed",
@@ -163,6 +157,8 @@ def ensure_coordinator(focus: bool = False, quiet: bool = False, force_spawn: bo
             "tab": tab_id,
             "space": space_id or "",
             "engine": engine,
+            "workers_resumed": worker_out.get("resumed", []),
+            "workers_skipped": worker_out.get("skipped", []),
             "error": "" if ok else (res.stderr or res.stdout).strip()[:240],
         }
 

@@ -473,23 +473,57 @@ def resolve_coordinator_terminal(live_terms: list[dict[str, Any]] | None = None)
     return coord
 
 
+def find_active_falcon_space_id(live_terms: list[dict[str, Any]] | None = None) -> str | None:
+    """Return the Herdr space ID hosting the live coordinator, else active/first space named coordinator."""
+    res = herdr_cmd(["ls"], timeout=8)
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    try:
+        data = json.loads(res.stdout)
+        spaces = data if isinstance(data, list) else data.get("spaces", [])
+    except Exception:
+        return None
+    if not spaces:
+        return None
+    coord_name = get_coordinator_name().lower()
+    live = live_terms if live_terms is not None else get_live_hc_terminals()
+    coord_entry = find_coordinator_entry(live, require_agent=True)
+    coord_addr = str((coord_entry or {}).get("address") or "")
+    if coord_addr:
+        for sp in spaces:
+            for tab in sp.get("tabs") or []:
+                for term in tab.get("terminals") or []:
+                    if str(term.get("terminal") or "") == coord_addr:
+                        return sp.get("id")
+    for sp in spaces:
+        if sp.get("active") and (sp.get("name") or "").lower() == coord_name:
+            return sp.get("id")
+    for sp in spaces:
+        if (sp.get("name") or "").lower() == coord_name:
+            return sp.get("id")
+    return spaces[0].get("id")
+
+
 def resolve_worker_terminal(worker_name: str, recorded_term: str = "", live_terms: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
     slug = normalize_worker_name(worker_name)
     hc_name = f"w-{slug}"
     live = live_terms if live_terms is not None else get_live_hc_terminals()
-    if recorded_term:
-        for t in live:
-            if t.get("address") == recorded_term or t.get("name") == recorded_term:
+    # Prefer live coding agent terminals over exited bash shells sharing the same name/label.
+    agent_live = [t for t in live if is_agent_terminal(t)]
+    for pool in (agent_live, live):
+        if recorded_term:
+            for t in pool:
+                if t.get("address") == recorded_term or t.get("name") == recorded_term:
+                    return t
+        for t in pool:
+            labels = t.get("labels") or {}
+            if labels.get("falcon.worker") == slug:
                 return t
-    for t in live:
-        labels = t.get("labels") or {}
-        if labels.get("falcon.worker") == slug:
-            return t
-        if (t.get("name") or "").lower() in (slug, hc_name):
-            return t
-        where = (t.get("where") or "").lower()
-        if where.endswith(f"/ {slug}") or where.endswith(f"/ {hc_name}"):
-            return t
+            if (t.get("name") or "").lower() in (slug, hc_name):
+                return t
+            where = (t.get("where") or "").lower()
+            if where.endswith(f"/ {slug}") or where.endswith(f"/ {hc_name}"):
+                return t
     return None
 
 
