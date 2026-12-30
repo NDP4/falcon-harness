@@ -223,7 +223,7 @@ Edit `~/falcon/.env` (file ini aman karena masuk `.gitignore`):
 
 ## Pemakaian Harian
 
-- **Jalankan harness:** `~/falcon/start.sh` (atau launcher desktop **Falcon Harness**). Jika kamu membuka `herdr-app` langsung dengan layout `falcon`, `falcon-sidebar` juga otomatis menyalakan koordinator `falcon` bila belum berjalan.
+- **Jalankan harness:** `~/falcon/start.sh` (atau launcher desktop **Falcon Harness**). Jika kamu membuka `herdr-app` langsung dengan layout `falcon`, `falcon-sidebar` otomatis menyalakan koordinator `falcon` **dan melanjutkan ulang sesi chat seluruh worker aktif** (`--conversation <id>` / `--continue`) bila agen sebelumnya sempat berhenti/keluar ke `bash`.
 - **Tambah tugas/ide:** klik **`Inbox` → `+ BARU`** (tulis `besok 9`, `2j`, `nanti sore`, `jumat` untuk snooze otomatis).
 - **Kerjakan PR / Issue:** buka tab **`PR`** atau **`Issue`**, pilih item, tulis perintah di kotak bawah, tekan `Enter`.
 - **Spawn worker manual:** klik **`+ Worker`**, pilih repo, pilih **`agy`** atau **`opencode`**, tekan `Enter`.
