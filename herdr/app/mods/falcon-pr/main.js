@@ -94,7 +94,14 @@ export default class FalconPR extends View {
     const prs = shared("falcon.data")?.github?.prs ?? [];
     let list;
     switch (this.filter) {
-      case "perlu": list = prs.filter((p) => p.state === "open" && (p.buckets ?? []).includes("review_requested") && !p.is_draft); break;
+      case "perlu":
+        list = prs.filter((p) =>
+          p.state === "open" &&
+          (typeof p.needs_review === "boolean"
+            ? p.needs_review
+            : ((p.buckets ?? []).includes("review_requested") && !p.is_draft))
+        );
+        break;
       case "author": list = prs.filter((p) => p.state === "open" && (p.review_decision === "CHANGES_REQUESTED" || p.mergeable === "CONFLICTING")); break;
       case "stale": list = prs.filter((p) => p.state === "open" && p.stale); break;
       case "info": list = prs.filter((p) => p.state === "open" && p.is_draft); break;

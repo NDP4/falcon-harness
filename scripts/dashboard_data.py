@@ -345,6 +345,8 @@ def build_snapshot(days: int = 7) -> dict:
             "hooks_today": stats["hooks_today"],
             "hooks_total": stats["hooks_total"],
             "prs_open": gh_counts.get("prs_open", 0),
+            "prs_review_direct": gh_counts.get("prs_review_direct", gh_counts.get("prs_review", 0)),
+            "prs_review_owner": gh_counts.get("prs_review_owner", 0),
             "prs_review": gh_counts.get("prs_review", 0),
             "prs_waiting_author": gh_counts.get("prs_waiting_author", 0),
             "prs_info": gh_counts.get("prs_info", 0),

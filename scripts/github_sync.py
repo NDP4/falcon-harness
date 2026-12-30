@@ -175,10 +175,12 @@ def sync_github(*, notify_new: bool = True) -> dict:
                     "buckets": [bucket],
                 }
 
-    # 2. Fetch PRs across review-requested, mine, involves, and merged
+    # 2. Fetch PRs across review-requested, owner repos, mine, involves, and merged
+    owner_query = ["--state", "open"] if repos else ["--owner", login, "--state", "open"]
     prs_map: dict[str, dict] = {}
     for bucket, extra in [
         ("review_requested", ["--review-requested", "@me", "--state", "open"]),
+        ("owner_open", owner_query),
         ("mine", ["--author", "@me", "--state", "open"]),
         ("involved", ["--involves", "@me", "--state", "open"]),
         ("merged", ["--author", "@me", "--state", "merged"]),
@@ -238,9 +240,9 @@ def sync_github(*, notify_new: bool = True) -> dict:
     issues = sorted(issues_map.values(), key=lambda x: x.get("updated_at") or "", reverse=True)
     prs = sorted(prs_map.values(), key=lambda x: x.get("updated_at") or "", reverse=True)
 
-    # Enrich open PRs (up to 12) & top open Issues (up to 10) for full details + last comment
+    # Enrich open PRs (up to 20) & top open Issues (up to 10) for full details + last comment
     open_prs = [p for p in prs if p["state"] == "open"]
-    for p in open_prs[:12]:
+    for p in open_prs[:20]:
         extra = _enrich_pr(p["repo"], int(p["number"]))
         if extra:
             if extra.get("body_full"):
@@ -255,6 +257,21 @@ def sync_github(*, notify_new: bool = True) -> dict:
             p["reviews_count"] = extra.get("reviews_count", 0)
             p["milestone"] = extra.get("milestone", "")
             p["last_comment"] = extra.get("last_comment")
+
+    # Classify PR review needs consistently for Board & PR modal
+    for p in open_prs:
+        buckets = p.get("buckets") or []
+        is_direct = ("review_requested" in buckets) and (not p["is_draft"])
+        is_owner_pending = (
+            (not p["is_mine"])
+            and (not p["is_draft"])
+            and ("owner_open" in buckets)
+            and (p.get("review_decision") not in ("CHANGES_REQUESTED", "APPROVED"))
+            and (p.get("mergeable") != "CONFLICTING")
+        )
+        p["needs_review_direct"] = is_direct
+        p["needs_review_owner"] = bool(is_owner_pending and not is_direct)
+        p["needs_review"] = bool(is_direct or is_owner_pending)
 
     # Enrich up to 10 recent merged PRs to check reviews_count == 0 ("merged tanpa review")
     merged_prs = [p for p in prs if p["state"] == "merged"]
@@ -301,7 +318,9 @@ def sync_github(*, notify_new: bool = True) -> dict:
         "issues_authored": sum(1 for i in issues if "authored" in i["buckets"]),
         "issues_stale": sum(1 for i in issues if i["stale"]),
         "prs_open": len(open_prs),
-        "prs_review": sum(1 for p in open_prs if "review_requested" in p["buckets"] and not p["is_draft"]),
+        "prs_review_direct": sum(1 for p in open_prs if p.get("needs_review_direct")),
+        "prs_review_owner": sum(1 for p in open_prs if p.get("needs_review_owner")),
+        "prs_review": sum(1 for p in open_prs if p.get("needs_review")),
         "prs_waiting_author": sum(1 for p in open_prs if p["review_decision"] == "CHANGES_REQUESTED" or p["mergeable"] == "CONFLICTING"),
         "prs_info": sum(1 for p in open_prs if p["is_draft"]),
         "prs_others": sum(1 for p in open_prs if not p["is_mine"]),

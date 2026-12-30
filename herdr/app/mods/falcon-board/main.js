@@ -6,9 +6,25 @@ export default class FalconBoard extends View {
   init(_props, cx) {
     this.data = null;
     this.refreshing = false;
+    this.ghSyncing = false;
     if (checking()) return;
     this.refresh(cx);
+    this.maybeSyncGithub(cx);
     cx.timer.every(6000, (cx) => this.refresh(cx));
+    cx.timer.every(60000, (cx) => this.maybeSyncGithub(cx));
+  }
+
+  async maybeSyncGithub(cx) {
+    if (this.ghSyncing || checking()) return;
+    const syncedAt = this.data?.github?.synced_at || shared("falcon.data")?.github?.synced_at || "";
+    const ageMs = syncedAt ? (Date.now() - Date.parse(syncedAt)) : Infinity;
+    if (Number.isFinite(ageMs) && ageMs < 5 * 60 * 1000) return;
+    this.ghSyncing = true;
+    try {
+      await exec("python3", ["-I", `${home()}/falcon/scripts/github_sync.py`, "--no-notify", "--quiet"], { timeout: 60000 });
+      await this.refresh(cx);
+    } catch {}
+    this.ghSyncing = false;
   }
 
   async refresh(cx) {
@@ -443,7 +459,17 @@ export default class FalconBoard extends View {
       .on_click(() => openOverlay({ mod: "falcon-pr", kind: "dialog", width: 0.94, height: 0.9, frame: "none" }))
       .child(div().text_size(9).font_bold().text_color("#9ca094").child("PR PERLU REVIEW"))
       .child(div().text_size(19).font_bold().text_color("#38e8ff").child(`${c.prs_review ?? 0}`))
-      .child(div().text_size(9.3).text_color("#b4b6aa").child(`langsung ${c.prs_review ?? 0}`))
+      .child(
+        div()
+          .truncate()
+          .text_size(9.3)
+          .text_color("#b4b6aa")
+          .child(
+            (c.prs_review_owner ?? 0) > 0
+              ? `langsung ${c.prs_review_direct ?? 0} · repo ${c.prs_review_owner}`
+              : `langsung ${c.prs_review_direct ?? c.prs_review ?? 0}`
+          )
+      )
       .child(div().text_size(9.3).text_color("#7c7e73").child(`nunggu author ${c.prs_waiting_author ?? 0}`))
       .child(div().text_size(9.3).font_semibold().text_color("#38e8ff").child("lihat PR ▸"));
 
