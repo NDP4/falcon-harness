@@ -5,6 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 ### Added
+- **Falcon Web Companion (PWA)** (`scripts/web_server.py`, `web/`, `web-start.sh`) — mobile-first & desktop pitch-black dashboard accessible from Android/browser over Tailscale with token-to-`HttpOnly` cookie auth, CSRF protection, Service Worker, manifest, SVG/PNG icons, and full live controls (`Board`, `Inbox`, `PR`, `Issue`, `Kanban`, `+ Worker`, 1-click decisions, and fingerprint-verified `IZIN PERINTAH` `1–4`).
 - Automatic worker session resume (`worker.py resume`, called automatically by `ensure_coordinator.py` on Herdr startup) so open workers reopen their exact prior conversation (`--conversation` / `--session` / `--continue`) inside the active `falcon` space without manual triggering.
 - Inline command-permission review cards (`Reason`, command, and explicit options `1–4`) in `BOARD`, `WORKER`, and `SESI WORKER` backed by `parse_permission_prompt()` and fingerprint/cursor-verified `worker.py unblock --choice N --expect FP`.
 - `scripts/ensure_coordinator.py` idempotent coordinator launcher (detects live coding agents vs. exited shells, protected by file lock + cooldown) and `falcon-harness.desktop` launcher in `install.sh`.

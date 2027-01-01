@@ -125,6 +125,8 @@ Perbandingan jujur posisi **Falcon Harness** dibanding pendekatan AI agent harne
 ├── install.sh                # Installer otomatis (fresh machine / pengguna baru)
 ├── sync.sh                   # backup / restore / verify konfigurasi Herdr
 ├── start.sh                  # Launcher harian Falcon Harness
+├── web-start.sh              # Launcher Falcon Web Companion (PWA mobile/browser)
+├── web/                      # Frontend PWA (HTML/CSS/JS tanpa build step + icons)
 ├── FALCON.md                 # Persona & aturan wajib koordinator Falcon
 ├── AGENTS.md                 # Aturan workspace (termasuk wajib sync repo!)
 ├── docs/
@@ -224,6 +226,14 @@ Edit `~/falcon/.env` (file ini aman karena masuk `.gitignore`):
 ## Pemakaian Harian
 
 - **Jalankan harness:** `~/falcon/start.sh` (atau launcher desktop **Falcon Harness**). Jika kamu membuka `herdr-app` langsung dengan layout `falcon`, `falcon-sidebar` otomatis menyalakan koordinator `falcon` **dan melanjutkan ulang sesi chat seluruh worker aktif** (`--conversation <id>` / `--continue`) bila agen sebelumnya sempat berhenti/keluar ke `bash`.
+- **Akses dari browser / HP Android (Falcon Web Companion PWA):**
+  ```bash
+  ~/falcon/web-start.sh start   # bind otomatis ke IP Tailscale (atau 127.0.0.1)
+  ~/falcon/web-start.sh url     # tampilkan URL login + token sekali pakai
+  ~/falcon/web-start.sh status  # cek status server
+  ~/falcon/web-start.sh stop    # hentikan server
+  ```
+  Untuk **install PWA penuh (standalone *Add to Home Screen*)** di Chrome Android, aktifkan HTTPS di admin console Tailscale lalu jalankan `tailscale serve --bg http://<ip-tailscale>:8765` dan buka `https://<host>.ts.net/?token=<TOKEN>`. Terminal mentah tetap bisa diakses berdampingan lewat aplikasi **Herdr Android**.
 - **Tambah tugas/ide:** klik **`Inbox` → `+ BARU`** (tulis `besok 9`, `2j`, `nanti sore`, `jumat` untuk snooze otomatis).
 - **Kerjakan PR / Issue:** buka tab **`PR`** atau **`Issue`**, pilih item, tulis perintah di kotak bawah, tekan `Enter`.
 - **Spawn worker manual:** klik **`+ Worker`**, pilih repo, pilih **`agy`** atau **`opencode`**, tekan `Enter`.

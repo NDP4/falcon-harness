@@ -99,7 +99,7 @@ restore() {
     fi
   done
 
-  chmod +x "$FALCON_HOME"/scripts/*.py "$FALCON_HOME/start.sh" "$FALCON_HOME/sync.sh" "$FALCON_HOME/install.sh" 2>/dev/null || true
+  chmod +x "$FALCON_HOME"/scripts/*.py "$FALCON_HOME/start.sh" "$FALCON_HOME/web-start.sh" "$FALCON_HOME/sync.sh" "$FALCON_HOME/install.sh" 2>/dev/null || true
   verify_all
 
   if command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
