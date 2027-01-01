@@ -659,6 +659,26 @@ def resume_open_workers(
                 errors.append({"worker": slug, "error": str(exc)})
                 continue
 
+            # Clean up exited plain-shell tabs belonging to this worker so Android/desktop stay tidy.
+            stale_cleaned: list[str] = []
+            for old_t in live:
+                old_addr = str(old_t.get("address") or "")
+                if not old_addr or old_addr == term_id or fc.is_agent_terminal(old_t):
+                    continue
+                old_labels = old_t.get("labels") or {}
+                old_where = str(old_t.get("where") or old_labels.get("where") or "").lower()
+                if (
+                    old_addr == rec_term
+                    or old_labels.get("falcon.worker") == slug
+                    or old_where.endswith(f"/ w-{slug}")
+                ):
+                    old_tab = str(old_labels.get("herdr.tab") or "")
+                    if old_tab and old_tab != tab_id:
+                        fc.herdr_cmd(["do", "tab.close", json.dumps({"id": old_tab})], timeout=6)
+                    fc.hc_cmd(["kill", old_addr], timeout=6)
+                    fc.hc_cmd(["rm", old_addr], timeout=6)
+                    stale_cleaned.append(old_addr)
+
             with fc.file_lock("tracker"):
                 tdata = tracker._load()
                 if slug in tdata.get("items", {}):
