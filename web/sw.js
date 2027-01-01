@@ -1,4 +1,4 @@
-const CACHE_NAME = "falcon-pwa-v1";
+const CACHE_NAME = "falcon-pwa-v2";
 const SHELL_ASSETS = [
   "/",
   "/styles.css",

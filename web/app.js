@@ -18,6 +18,8 @@ const state = {
   prSearch: "",
   issueFilter: "all",
   issueSearch: "",
+  quickMsg: "",
+  pendingRender: false,
   pollTimer: null,
   refreshing: false,
   deferredInstall: null,
@@ -186,14 +188,6 @@ function renderNav() {
   }
 }
 
-function switchTab(id) {
-  state.tab = id;
-  renderNav();
-  renderView();
-  document.getElementById("view-root").scrollTop = 0;
-  window.scrollTo({ top: 0 });
-}
-
 function statusLabel(st) {
   const map = {
     working: "kerja",
@@ -341,8 +335,13 @@ function renderBoard(root) {
     )
   );
 
-  // Quick message to Falcon
-  const msgInput = el("input", { type: "text", placeholder: "Instruksi ke Falcon…" });
+  // Quick message to Falcon (preserve draft across re-renders)
+  const msgInput = el("input", {
+    type: "text",
+    value: state.quickMsg,
+    placeholder: "Instruksi ke Falcon…",
+    oninput: (ev) => { state.quickMsg = ev.target.value; },
+  });
   const quickForm = el("form", {
     class: "panel",
     onsubmit: async (ev) => {
@@ -352,6 +351,7 @@ function renderBoard(root) {
       try {
         await apiPost("/api/falcon/send", { message: txt, key: "web:quick" });
         msgInput.value = "";
+        state.quickMsg = "";
         toast("Pesan terkirim ke Falcon", "ok");
       } catch (e) { toast(e.message, "err"); }
     },
@@ -512,19 +512,8 @@ function renderInbox(root) {
   root.append(head, list);
 }
 
-function renderPRs(root) {
+function filterPRList() {
   const prs = state.data?.github?.prs || [];
-  const c = state.data?.counts || {};
-  const chips = [
-    ["perlu", `Perlu ditindak (${c.prs_review || 0})`],
-    ["author", `Nunggu author (${c.prs_waiting_author || 0})`],
-    ["stale", `Basi 30+ (${c.prs_stale || 0})`],
-    ["info", `Draft (${c.prs_info || 0})`],
-    ["others", `Orang lain (${c.prs_others || 0})`],
-    ["mine", `PR saya (${c.prs_mine || 0})`],
-    ["all", `Semua (${c.prs_open || 0})`],
-  ];
-
   let list = prs.filter((p) => {
     if (state.prFilter === "perlu") return p.state === "open" && (typeof p.needs_review === "boolean" ? p.needs_review : (p.buckets || []).includes("review_requested") && !p.is_draft);
     if (state.prFilter === "author") return p.state === "open" && (p.review_decision === "CHANGES_REQUESTED" || p.mergeable === "CONFLICTING");
@@ -536,12 +525,44 @@ function renderPRs(root) {
   });
   const q = state.prSearch.trim().toLowerCase();
   if (q) list = list.filter((p) => (`${p.id} ${p.title} ${p.author}`).toLowerCase().includes(q));
+  return list;
+}
 
+function fillPRCards(container) {
+  const list = filterPRList();
+  container.replaceChildren(
+    ...(list.length === 0
+      ? [el("div", { class: "empty-box", text: "Tidak ada PR pada filter ini." })]
+      : list.map((p) =>
+          el("button", { type: "button", class: "panel clickable", onclick: () => openPRSheet(p) },
+            el("div", { class: "card-head" },
+              el("span", { class: "card-title", text: p.title }),
+              el("span", { class: `tag ${p.is_draft ? "" : p.mergeable === "CONFLICTING" ? "danger" : p.needs_review ? "pr" : "done"}`, text: p.is_draft ? "Draft" : p.mergeable === "CONFLICTING" ? "Konflik" : p.needs_review ? "Review" : "Open" })
+            ),
+            el("div", { class: "card-meta mono", text: `${p.id} · @${p.author} · +${p.additions || 0} -${p.deletions || 0} · ${p.age_human || "-"}` })
+          )
+        ))
+  );
+}
+
+function renderPRs(root) {
+  const c = state.data?.counts || {};
+  const chips = [
+    ["perlu", `Perlu ditindak (${c.prs_review || 0})`],
+    ["author", `Nunggu author (${c.prs_waiting_author || 0})`],
+    ["stale", `Basi 30+ (${c.prs_stale || 0})`],
+    ["info", `Draft (${c.prs_info || 0})`],
+    ["others", `Orang lain (${c.prs_others || 0})`],
+    ["mine", `PR saya (${c.prs_mine || 0})`],
+    ["all", `Semua (${c.prs_open || 0})`],
+  ];
+
+  const cards = el("div", { class: "stack" });
   const search = el("input", {
     type: "search",
     value: state.prSearch,
     placeholder: "Cari repo, judul, atau author…",
-    oninput: (ev) => { state.prSearch = ev.target.value; renderView(); },
+    oninput: (ev) => { state.prSearch = ev.target.value; fillPRCards(cards); },
   });
 
   const controls = el("div", { class: "stack" },
@@ -550,7 +571,7 @@ function renderPRs(root) {
         el("button", {
           type: "button",
           class: `chip ${state.prFilter === k ? "active" : ""}`,
-          onclick: () => { state.prFilter = k; renderView(); },
+          onclick: () => { state.prFilter = k; renderView(true); },
         }, lbl)
       )
     ),
@@ -570,29 +591,12 @@ function renderPRs(root) {
     )
   );
 
-  const cards = el("div", { class: "stack" },
-    list.length === 0
-      ? el("div", { class: "empty-box", text: "Tidak ada PR pada filter ini." })
-      : list.map((p) =>
-          el("button", { type: "button", class: "panel clickable", onclick: () => openPRSheet(p) },
-            el("div", { class: "card-head" },
-              el("span", { class: "card-title", text: p.title }),
-              el("span", { class: `tag ${p.is_draft ? "" : p.mergeable === "CONFLICTING" ? "danger" : p.needs_review ? "pr" : "done"}`, text: p.is_draft ? "Draft" : p.mergeable === "CONFLICTING" ? "Konflik" : p.needs_review ? "Review" : "Open" })
-            ),
-            el("div", { class: "card-meta mono", text: `${p.id} · @${p.author} · +${p.additions || 0} -${p.deletions || 0} · ${p.age_human || "-"}` })
-          )
-        )
-  );
+  fillPRCards(cards);
   root.append(controls, cards);
 }
 
-function renderIssues(root) {
+function filterIssueList() {
   const issues = state.data?.github?.issues || [];
-  const chips = [
-    ["all", "Semua"],
-    ["assigned", "Ditugaskan"],
-    ["authored", "Buatan saya"],
-  ];
   let list = issues.filter((it) => {
     if (state.issueFilter === "assigned") return (it.buckets || []).includes("assigned");
     if (state.issueFilter === "authored") return (it.buckets || []).includes("authored");
@@ -600,14 +604,41 @@ function renderIssues(root) {
   });
   const q = state.issueSearch.trim().toLowerCase();
   if (q) list = list.filter((it) => (`${it.id} ${it.title} ${it.author}`).toLowerCase().includes(q));
+  return list;
+}
 
+function fillIssueCards(container) {
+  const list = filterIssueList();
+  container.replaceChildren(
+    ...(list.length === 0
+      ? [el("div", { class: "empty-box", text: "Tidak ada issue terbuka saat ini." })]
+      : list.map((it) =>
+          el("button", { type: "button", class: "panel clickable", onclick: () => openIssueSheet(it) },
+            el("div", { class: "card-head" },
+              el("span", { class: "card-title", text: it.title }),
+              el("span", { class: "tag issue", text: it.repo_short || "Issue" })
+            ),
+            el("div", { class: "card-meta mono", text: `${it.id} · @${it.author} · ${it.comments || 0} komentar · ${it.age_human || "-"}` })
+          )
+        ))
+  );
+}
+
+function renderIssues(root) {
+  const chips = [
+    ["all", "Semua"],
+    ["assigned", "Ditugaskan"],
+    ["authored", "Buatan saya"],
+  ];
+  const cards = el("div", { class: "stack" });
   const search = el("input", {
     type: "search",
     value: state.issueSearch,
     placeholder: "Cari issue…",
-    oninput: (ev) => { state.issueSearch = ev.target.value; renderView(); },
+    oninput: (ev) => { state.issueSearch = ev.target.value; fillIssueCards(cards); },
   });
 
+  fillIssueCards(cards);
   root.append(
     el("div", { class: "stack" },
       el("div", { class: "chip-row" },
@@ -615,25 +646,13 @@ function renderIssues(root) {
           el("button", {
             type: "button",
             class: `chip ${state.issueFilter === k ? "active" : ""}`,
-            onclick: () => { state.issueFilter = k; renderView(); },
+            onclick: () => { state.issueFilter = k; renderView(true); },
           }, lbl)
         )
       ),
       search
     ),
-    el("div", { class: "stack" },
-      list.length === 0
-        ? el("div", { class: "empty-box", text: "Tidak ada issue terbuka saat ini." })
-        : list.map((it) =>
-            el("button", { type: "button", class: "panel clickable", onclick: () => openIssueSheet(it) },
-              el("div", { class: "card-head" },
-                el("span", { class: "card-title", text: it.title }),
-                el("span", { class: "tag issue", text: it.repo_short || "Issue" })
-              ),
-              el("div", { class: "card-meta mono", text: `${it.id} · @${it.author} · ${it.comments || 0} komentar · ${it.age_human || "-"}` })
-            )
-          )
-    )
+    cards
   );
 }
 
@@ -675,18 +694,34 @@ function renderKanban(root) {
   );
 }
 
-function renderView() {
+function isEditingInView(root) {
+  const act = document.activeElement;
+  if (!act || !root.contains(act)) return false;
+  return act.tagName === "INPUT" || act.tagName === "TEXTAREA" || act.tagName === "SELECT" || act.isContentEditable;
+}
+
+function renderView(force = false) {
   const root = document.getElementById("view-root");
   if (!state.data) return;
-  const activeTag = document.activeElement?.tagName;
-  const keepSearch = activeTag === "INPUT" && document.activeElement.type === "search";
-  if (keepSearch) return;
+  if (!force && isEditingInView(root)) {
+    state.pendingRender = true;
+    return;
+  }
+  state.pendingRender = false;
   root.replaceChildren();
   if (state.tab === "board") renderBoard(root);
   else if (state.tab === "inbox") renderInbox(root);
   else if (state.tab === "pr") renderPRs(root);
   else if (state.tab === "issue") renderIssues(root);
   else if (state.tab === "kanban") renderKanban(root);
+}
+
+function switchTab(id) {
+  state.tab = id;
+  renderNav();
+  renderView(true);
+  document.getElementById("view-root").scrollTop = 0;
+  window.scrollTo({ top: 0 });
 }
 
 /* Sheet helpers */
@@ -1072,6 +1107,14 @@ for (const id of ["btn-install-rail", "btn-install-top"]) {
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.authenticated) refreshData(true);
+});
+
+document.getElementById("view-root").addEventListener("focusout", () => {
+  if (!state.pendingRender) return;
+  setTimeout(() => {
+    const root = document.getElementById("view-root");
+    if (state.pendingRender && !isEditingInView(root)) renderView(true);
+  }, 150);
 });
 
 if ("serviceWorker" in navigator) {
