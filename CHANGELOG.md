@@ -11,6 +11,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - `scripts/ensure_coordinator.py` idempotent coordinator launcher (detects live coding agents vs. exited shells, protected by file lock + cooldown) and `falcon-harness.desktop` launcher in `install.sh`.
 - Explicit `--allow-non-git` flag on `worker.py spawn` so non-Git projects (e.g., Google Apps Script / `.clasp.json`, docs) can still be delegated to dedicated worker tabs without weakening Git worktree isolation.
 ### Fixed
+- Falcon Web Companion now skips background view rebuilds while any input/textarea/select is focused (and preserves draft quick-message text), preventing the mobile keyboard from closing every 6 seconds during polling; PR/Issue search filters now update cards in place.
 - `ensure_coordinator.py` now waits briefly for restored spaces before creating a new `falcon` space and removes exited plain-shell coordinator/worker tabs on resume, preventing duplicate spaces and empty bash shells in Herdr Android/desktop.
 - `github_sync.py` now fetches `--owner <login> --state open` PRs and counts non-draft owner-repo PRs awaiting review (`needs_review` / `prs_review_direct` / `prs_review_owner`), `falcon-pr`'s `PERLU DITINDAK` filter matches the Board count 1:1, and `falcon-board` auto-refreshes stale GitHub cache (>5m).
 - Opening `herdr-app` directly on the `falcon` layout now auto-starts and readies the `falcon` coordinator agent via `falcon-sidebar`.
